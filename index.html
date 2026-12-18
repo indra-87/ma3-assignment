@@ -81,7 +81,23 @@ table.grid tr.tr-transfer td{background:#fff8f8}
 .starbtn.on{color:#d97706;border-color:#f3c77a;background:#fff8e8}
 .note{border:1px solid transparent;border-radius:6px;padding:4px 7px;width:230px;background:transparent}
 .note:hover{border-color:var(--line);background:#fff}
-.preset{border:1px solid var(--line);border-radius:6px;background:#fff;width:28px;padding:3px 0;color:var(--sub);font-size:12px}
+.addTag{border:1px solid #c9d5ea;border-radius:6px;background:var(--priSoft);color:var(--pri);padding:3px 9px;font-size:12px;font-weight:600;white-space:nowrap;margin-left:4px}
+.addTag:hover{background:#dbe5f4}
+#pop{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(15,30,60,.18);padding:12px;width:300px}
+#pop .pt{font-weight:700;font-size:13px;margin-bottom:2px}
+#pop .ps{font-size:12px;color:var(--sub);margin-bottom:8px}
+#pop .tags{display:flex;flex-wrap:wrap;gap:6px}
+#pop .tag{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font-size:12.5px;color:var(--ink)}
+#pop .tag.on{background:var(--pri);border-color:var(--pri);color:#fff}
+#pop .tag.on::before{content:'✓ '}
+#pop .pf{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12px;color:var(--sub)}
+.picker{position:relative}
+.pk-list{position:absolute;left:0;top:100%;margin-top:4px;z-index:40;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 24px rgba(15,30,60,.14);min-width:100%;max-height:280px;overflow:auto}
+.pk-list:empty{display:none}
+.pk-item{padding:7px 11px;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.pk-item:hover{background:var(--priSoft)}
+.pk-item small{color:var(--sub);margin-left:6px}
+.inp.picked{border-color:#9db6dd;background:var(--priSoft);font-weight:600}
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:1px 9px;font-size:12px;color:var(--sub)}
 .chip.on{background:var(--badSoft);border-color:#f3b4b4;color:var(--bad);font-weight:600}
 .clsSel{border:1px solid var(--line);border-radius:7px;padding:3px 6px;font-weight:700;background:#fff}
@@ -208,7 +224,7 @@ let MODE = localStorage.getItem('ma3-mode') || '';
 let CODE = localStorage.getItem('ma3-code') || '';
 let WHO  = localStorage.getItem('ma3-who') || '';
 let S = {rev:0, students:[], conflicts:[], settings:{}, log:[]};
-const UI = {tab:'roster', fcls:'all', q:'', view:'all', sel:new Set(), cview:'board', outTab:'form', outCls:'A', promCls:1, pending:false, auto:null,
+const UI = {tab:'roster', fcls:'all', q:'', view:'all', sel:new Set(), cview:'board', outTab:'form', outCls:'A', cf:{}, promCls:1, pending:false, auto:null,
   crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:true,transfer:true}, autoMode:'all'};
 
 /* ====== 유틸 ====== */
@@ -360,7 +376,6 @@ function filtered(){
   if(v==='nog') L=L.filter(s=>!s.gender||!s.score);
   if(v==='noted') L=L.filter(s=>noted(s)||s.transfer);
   if(v==='conf') L=L.filter(s=>confPartners(s.id).length);
-  if(v==='dup'){ const ids=new Set(dupGroups().flatMap(([,l])=>l.map(s=>s.id))); L=L.filter(s=>ids.has(s.id)); }
   return L;
 }
 function rosterHTML(){
@@ -373,11 +388,11 @@ function rosterHTML(){
     return `<tr data-id="${s.id}" class="${UI.sel.has(s.id)?'selected':''} ${s.transfer?'tr-transfer':''}">
       <td><input type="checkbox" class="rsel" data-id="${s.id}" ${UI.sel.has(s.id)?'checked':''}></td>
       <td class="mono" style="color:var(--sub)">${s.cls}-${s.num}</td>
-      <td class="nm ${gCls(s)}">${esc(s.name)}${dl?`<span class="badge ${dupSame?'b-dupbad':'b-dup'}" title="이름이 같은 학생: ${esc(dl.filter(o=>o.id!==s.id).map(o=>o.name+'('+(o.new_cls||'미배정')+')').join(', '))}">동명</span>`:''}${s.transfer?'<span class="badge b-tr">전학예정</span>':''}</td>
+      <td class="nm ${gCls(s)}">${esc(s.name)}${s.transfer?'<span class="badge b-tr">전학예정</span>':''}</td>
       <td><span class="seg"><button data-act="gender" data-v="남" class="${s.gender==='남'?'on m':''}">남</button><button data-act="gender" data-v="여" class="${s.gender==='여'?'on f':''}">여</button></span></td>
       <td><span class="seg">${[5,4,3,2,1].map(v=>`<button data-act="score" data-v="${v}" title="${SCORE_LBL[v]}" class="${s.score===v?'on s':''}">${v}</button>`).join('')}</span></td>
       <td><button class="starbtn ${s.star?'on':''}" data-act="star" title="클릭할 때마다 ☆ → ★ → ★★">${s.star?'★'.repeat(s.star):'☆'}</button></td>
-      <td><input class="note" data-id="${s.id}" value="${esc(s.note)}" placeholder="특이사항 입력" maxlength="200"><select class="preset" data-id="${s.id}" title="자주 쓰는 특이사항 추가"><option value="">＋</option>${presets.map(p=>`<option>${esc(p)}</option>`).join('')}</select></td>
+      <td><input class="note" data-id="${s.id}" value="${esc(s.note)}" placeholder="특이사항 입력" maxlength="200"><button class="addTag" data-act="tags" title="자주 쓰는 특이사항을 눌러서 추가">＋ 눌러서 선택</button></td>
       <td style="text-align:center"><input type="checkbox" data-act="transfer" ${s.transfer?'checked':''} title="전학 예정"></td>
       <td><button class="chip ${cp.length?'on':''}" data-act="confdlg" title="${esc(cp.map(id=>(byId(id)||{}).name).join(', '))}">${cp.length?'분리 '+cp.length:'＋ 분리'}</button></td>
       <td><select class="clsSel ${s.new_cls?'set':''}" data-act="cls"><option value="">—</option>${C.map(c=>`<option ${s.new_cls===c?'selected':''}>${c}</option>`).join('')}</select></td>
@@ -389,7 +404,7 @@ function rosterHTML(){
     <div class="toolbar" style="margin-bottom:8px">
       <div class="pill">${['all',...pc].map(c=>`<button data-fcls="${c}" class="${String(UI.fcls)===String(c)?'on':''}">${c==='all'?'전체':c+'반'}</button>`).join('')}</div>
       <input class="inp" id="q" placeholder="이름·특이사항 검색" value="${esc(UI.q)}" style="width:170px">
-      <select class="inp" id="view">${[['all','모두 보기'],['unas','미배정만'],['nog','성별·평가 미입력'],['noted','특이사항·전학예정'],['conf','분리 대상'],['dup','동명(성 제외)']].map(([k,v])=>`<option value="${k}" ${UI.view===k?'selected':''}>${v}</option>`).join('')}</select>
+      <select class="inp" id="view">${[['all','모두 보기'],['unas','미배정만'],['nog','성별·평가 미입력'],['noted','특이사항·전학예정'],['conf','분리 대상']].map(([k,v])=>`<option value="${k}" ${UI.view===k?'selected':''}>${v}</option>`).join('')}</select>
       <span style="color:var(--sub);font-size:13px">${L.length}명 표시</span>
       <div class="spacer"></div>
       <span class="legend">종합평가: 5 상 · 4 중상 · 3 중 · 2 중하 · 1 하</span>
@@ -418,16 +433,15 @@ function stLabel(s){ return s ? `${s.name} (${s.cls}-${s.num})` : '?'; }
 function confHTML(){
   const rows=S.conflicts.map(c=>({c,a:byId(c.a),b:byId(c.b)})).filter(x=>x.a&&x.b&&!x.a.deleted&&!x.b.deleted)
     .sort((x,y)=>ko(x.a.name,y.a.name));
-  const opts=active().slice().sort((a,b)=>ko(a.name,b.name)).map(s=>`<option value="${esc(stLabel(s))}"></option>`).join('');
+  const pa=UI.cf.a&&byId(UI.cf.a), pb=UI.cf.b&&byId(UI.cf.b);
   return `<div class="card">
     <h2>같은 반이 되면 안 되는 학생</h2>
     <p class="help">두 학생을 짝으로 지정하면 자동 배정 때 반드시 다른 반으로 나눕니다. 여러 명을 한꺼번에 서로 떼어 놓으려면 ① 명단에서 학생들을 선택한 뒤 <b>서로 분리 지정</b>을 누르세요.</p>
-    <datalist id="stList">${opts}</datalist>
     <div class="toolbar">
-      <input class="inp" id="cfA" list="stList" placeholder="학생 1 (이름 입력)" style="width:190px">
+      <div class="picker"><input class="inp pk ${pa?'picked':''}" id="cfA" data-slot="a" autocomplete="off" placeholder="학생 1 이름 입력" value="${esc(pa?stLabel(pa):UI.cf.aText||'')}" style="width:200px"><div class="pk-list" id="cfAList"></div></div>
       <span>↔</span>
-      <input class="inp" id="cfB" list="stList" placeholder="학생 2 (이름 입력)" style="width:190px">
-      <input class="inp" id="cfM" placeholder="메모 (선택, 예: 다툼 잦음)" style="width:220px">
+      <div class="picker"><input class="inp pk ${pb?'picked':''}" id="cfB" data-slot="b" autocomplete="off" placeholder="학생 2 이름 입력" value="${esc(pb?stLabel(pb):UI.cf.bText||'')}" style="width:200px"><div class="pk-list" id="cfBList"></div></div>
+      <input class="inp" id="cfM" placeholder="메모 (선택, 예: 다툼 잦음)" value="${esc(UI.cf.memo||'')}" style="width:220px">
       <button class="btn pri" id="cfAdd">분리 지정</button>
     </div>
     <div class="tbl-wrap" style="max-height:none"><table class="grid">
@@ -447,26 +461,28 @@ function findByLabel(v){ v=(v||'').trim(); if(!v) return null; const m=v.match(/
   const L=A.filter(s=>s.name===v); return L.length===1?L[0]:null; }
 function confDialog(id){
   const s=byId(id); if(!s) return;
+  const candHTML=()=>{ const cp=confPartners(id); const q=($('#cdQ')&&$('#cdQ').value.trim())||'';
+    const cand=q? active().filter(o=>o.id!==id && o.name.includes(q) && !cp.includes(o.id)).slice(0,12):[];
+    return cand.map(o=>`<div class="li"><span class="nm ${gCls(o)}">${esc(o.name)}</span><span style="color:var(--sub)">${o.cls}-${o.num}</span><span class="r"><button class="btn sm pri" data-cadd="${o.id}">분리 지정</button></span></div>`).join(''); };
+  const drawCand=()=>{ const l=$('#cdList'); const h=candHTML(); l.innerHTML=h; l.style.display=h?'':'none'; };
   const draw=()=>{
     const cp=confPartners(id).map(byId).filter(Boolean);
-    const q=($('#cdQ')&&$('#cdQ').value)||'';
-    const cand=q? active().filter(o=>o.id!==id && o.name.includes(q) && !cp.includes(o)).slice(0,12):[];
     $('#modal').innerHTML=`<div class="modal-bg" data-close="1"><div class="modal">
       <button class="x" data-close="1">×</button>
       <h3><span class="${gCls(s)}">${esc(s.name)}</span> 학생과 같은 반이 되면 안 되는 학생</h3>
       <p class="help">${s.cls}반 ${s.num}번 · 현재 4학년 ${s.new_cls||'미배정'}</p>
       <div class="list" style="margin-bottom:12px">${cp.map(o=>`<div class="li"><span class="nm ${gCls(o)}">${esc(o.name)}</span><span style="color:var(--sub)">${o.cls}-${o.num} · 4학년 ${o.new_cls||'미배정'}</span>${o.new_cls&&o.new_cls===s.new_cls?'<span class="badge b-conf">같은 반!</span>':''}<span class="r"><button class="btn sm" data-cdel="${o.id}">해제</button></span></div>`).join('')||'<div class="li" style="color:var(--sub)">지정된 학생이 없어요.</div>'}</div>
-      <input class="inp" id="cdQ" placeholder="이름으로 찾아서 추가" value="${esc(q)}" style="width:100%">
-      <div class="list" style="margin-top:6px;${cand.length?'':'display:none'}">${cand.map(o=>`<div class="li"><span class="nm ${gCls(o)}">${esc(o.name)}</span><span style="color:var(--sub)">${o.cls}-${o.num}</span><span class="r"><button class="btn sm pri" data-cadd="${o.id}">분리 지정</button></span></div>`).join('')}</div>
+      <input class="inp" id="cdQ" placeholder="이름으로 찾아서 추가" autocomplete="off" style="width:100%">
+      <div class="list" id="cdList" style="margin-top:6px;display:none"></div>
     </div></div>`;
-    const i=$('#cdQ'); i.focus(); i.setSelectionRange(i.value.length,i.value.length);
-    i.oninput=()=>draw();
+    const i=$('#cdQ'); i.focus();
+    i.oninput=()=>drawCand(); i.addEventListener('compositionend', drawCand);
   };
   draw();
   $('#modal').onclick=async e=>{
     const t=e.target;
     if(t.dataset.close){ $('#modal').innerHTML=''; $('#modal').onclick=null; render(); return; }
-    if(t.dataset.cadd){ setConflict(id,t.dataset.cadd,true,''); $('#cdQ').value=''; draw(); }
+    if(t.dataset.cadd){ setConflict(id,t.dataset.cadd,true,''); draw(); }
     if(t.dataset.cdel){ setConflict(id,t.dataset.cdel,false,''); draw(); }
   };
 }
@@ -618,7 +634,7 @@ function stChip(s, no, dupIds, confSet){
   const dl=dupIds.get(s.id); const dupSame=dl&&dl.some(o=>o.id!==s.id&&o.new_cls===s.new_cls&&s.new_cls);
   const bad=confSet.has(s.id)||dupSame;
   return `<div class="st ${bad?'bad':''} ${s.transfer?'tr':''}" draggable="true" data-st="${s.id}" title="${esc(s.cls+'-'+s.num+' '+s.name+(s.note?' · '+s.note:''))}">
-    <span class="no">${no||''}</span><span class="n ${gCls(s)}">${esc(s.name)}</span>${s.star?`<span class="stars">${'★'.repeat(s.star)}</span>`:''}${confSet.has(s.id)?'<span class="badge b-conf">분리</span>':''}${dl?`<span class="badge ${dupSame?'b-dupbad':'b-dup'}">${esc(givenName(s.name))}</span>`:''}${s.transfer?'<span class="badge b-tr">전학</span>':''}${s.locked?'<span title="고정">📌</span>':''}
+    <span class="no">${no||''}</span><span class="n ${gCls(s)}">${esc(s.name)}</span>${s.star?`<span class="stars">${'★'.repeat(s.star)}</span>`:''}${confSet.has(s.id)?'<span class="badge b-conf">분리</span>':''}${dupSame?`<span class="badge b-dupbad" title="같은 반에 이름이 같은 학생">동명 ${esc(givenName(s.name))}</span>`:''}${s.transfer?'<span class="badge b-tr">전학</span>':''}${s.locked?'<span title="고정">📌</span>':''}
     <span class="sc">${s.score||'-'}</span></div>`;
 }
 function classHTML(){
@@ -648,7 +664,7 @@ function classDetailHTML(c, dupIds, confSet){
     ${L.map((s,k)=>{ const dl=dupIds.get(s.id); const dupSame=dl&&dl.some(o=>o.id!==s.id&&o.new_cls===c); return `<tr style="${confSet.has(s.id)||dupSame?'background:var(--badSoft)':''}">
       <td class="c">${k+1}</td><td class="nm ${gCls(s)}">${esc(s.name)}</td><td class="c">${s.gender||'?'}</td><td class="c mono">${prevNo(s,true)}</td><td class="c">${s.score||'-'}</td>
       <td>${esc(etcText(s))}${s.transfer?' <span class="badge b-tr">전학 예정</span>':''}</td>
-      <td>${confSet.has(s.id)?'<span class="badge b-conf">분리 위반</span>':''}${dl?`<span class="badge ${dupSame?'b-dupbad':'b-dup'}" title="${esc(dl.map(o=>o.name+'('+(o.new_cls||'미배정')+')').join(', '))}">동명 '${esc(givenName(s.name))}'${dupSame?' 같은 반':''}</span>`:''}</td>
+      <td>${confSet.has(s.id)?'<span class="badge b-conf">분리 위반</span>':''}${dupSame?`<span class="badge b-dupbad" title="${esc(dl.filter(o=>o.new_cls===c).map(o=>o.name).join(', '))}">같은 반 동명 '${esc(givenName(s.name))}'</span>`:''}</td>
       <td><button class="btn sm" data-swapfor="${s.id}">이동·교환</button></td></tr>`;}).join('')||'<tr><td colspan="8" style="text-align:center;color:var(--sub);padding:20px">배정된 학생이 없어요.</td></tr>'}
     </tbody></table></div>`;
 }
@@ -708,17 +724,34 @@ function promData(pc){
   return {rows,M,F,U,teacher:c.teachers[pc]||''};
 }
 function tableClip(rows, redCol){
-  const td=(v,j)=>`<td style="border:1px solid #000;text-align:center;font-size:10pt">${(redCol&&redCol(v,j))?`<span style="color:#ff0000">${esc(v)}</span>`:esc(v)}</td>`;
-  const html=`<table border="1" cellspacing="0" cellpadding="2" style="border-collapse:collapse">${rows.map(r=>`<tr>${r.map(td).join('')}</tr>`).join('')}</table>`;
+  const td=(v,j)=>`<td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:middle;text-align:center;">${(redCol&&redCol(v,j))?`<span style="color:#ff0000;">${esc(v)}</span>`:esc(v)}</td>`;
+  const ncol=rows.reduce((m,r)=>Math.max(m,r.length),0);
+  const html=`<meta http-equiv="content-type" content="text/html; charset=utf-8"><style type="text/css"><!--td {border: 1px solid #000000;}br {mso-data-placement:same-cell;}--></style>`+
+    `<table xmlns="http://www.w3.org/1999/xhtml" cellspacing="0" cellpadding="0" dir="ltr" border="1" style="table-layout:fixed;font-size:10pt;font-family:Arial;width:0px;border-collapse:collapse;border:none">`+
+    `<colgroup>${'<col width="100"/>'.repeat(ncol)}</colgroup><tbody>${rows.map(r=>`<tr style="height:21px;">${r.map(td).join('')}</tr>`).join('')}</tbody></table>`;
   const text=rows.map(r=>r.map(v=>String(v).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\r\n');
   return {html,text};
 }
 async function copyRich(html, text){
   let ok=false;
-  const h=e=>{ e.clipboardData.setData('text/html', `<html><body><!--StartFragment-->${html}<!--EndFragment--></body></html>`); e.clipboardData.setData('text/plain', text); e.preventDefault(); ok=true; };
+  const h=e=>{ e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', text); e.preventDefault(); ok=true; };
   document.addEventListener('copy', h); try{ document.execCommand('copy'); }catch(e){} document.removeEventListener('copy', h);
   if(!ok && navigator.clipboard && window.ClipboardItem){ try{ await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]); ok=true; }catch(e){} }
   toast(ok?'복사했어요. 한글 표에 붙여 넣으세요.':'복사하지 못했어요. 표를 직접 드래그해서 복사해 주세요.', ok?'':'err');
+}
+async function downloadXlsx(kind){
+  try{ await loadXLSX(); }catch(e){ toast('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.','err'); return; }
+  const c=cfg(); const wb=XLSX.utils.book_new();
+  const addSheet=(name,rows)=>{ const ws=XLSX.utils.aoa_to_sheet(rows.map(r=>r.map(v=>String(v)))); ws['!cols']=rows[0].map((_,j)=>({wch:[6,14,10,20][j%4]||12})); XLSX.utils.book_append_sheet(wb,ws,name); };
+  if(kind==='form'){
+    for(const L of classes()){ const d=formData(L);
+      addSheet(`${L}반`, [['연번','학생명(성별)',`${String(c.year-1).slice(2)}학년도 반번호`,'기타','연번','학생명(성별)',`${String(c.year-1).slice(2)}학년도 반번호`,'기타'], ...d.rows, [], ['재적','남','여','계','비고'], ['',...d.enroll]]); }
+    XLSX.writeFile(wb, `${c.year}학년도_학급편성표_${c.grade}학년.xlsx`);
+  } else {
+    for(const pc of prevClassList()){ const d=promData(pc);
+      addSheet(`${c.prevGrade}학년 ${pc}반`, [['순',`${c.year-1}년도 반번호`,'성명(남)',`${c.year}년도 반`,`${c.year-1}년도 반번호`,'성명(여)',`${c.year}년도 반`], ...d.rows]); }
+    XLSX.writeFile(wb, `${c.year}학년도_진급처리자료표.xlsx`);
+  }
 }
 function outHTML(){
   const c=cfg();
@@ -731,8 +764,9 @@ function outHTML(){
     ${d.over?`<div class="howto" style="background:var(--badSoft);color:#8b1c1c">이 반은 40명을 넘어 양식(한쪽 20명 × 2)에 다 들어가지 않아요.</div>`:''}
     <div class="howto"><b>한글에 붙여 넣는 법</b><ol>
       <li><b>명단 표 복사</b> → 한글 양식의 <b>연번 1</b> 칸(왼쪽 위)에 커서를 두고 <b>Ctrl+V</b> → '셀 붙이기'에서 <b>내용만 덮어쓰기</b> 선택. (20줄 × 8칸이 그대로 들어갑니다)</li>
-      <li><b>재적 칸 복사</b> → '2027학년도 재적' 줄의 <b>남</b> 칸에 커서를 두고 같은 방법으로 붙여 넣기. (남·여·계·비고 4칸)</li></ol></div>
-    <div class="copybar no-print"><button class="btn pri big" data-copy="form">📋 명단 표 복사 (20줄 × 8칸)</button><button class="btn big" data-copy="enroll">📋 재적 칸 복사 (남·여·계·비고)</button><button class="btn" onclick="window.print()">🖨 인쇄</button>
+      <li><b>재적 칸 복사</b> → '2027학년도 재적' 줄의 <b>남</b> 칸에 커서를 두고 같은 방법으로 붙여 넣기. (남·여·계·비고 4칸)</li>
+      <li>그래도 빈칸으로 들어가면 <b>📥 엑셀로 받기</b>로 파일을 열어 해당 범위를 복사해 붙여 넣으세요. (반별 시트)</li></ol></div>
+    <div class="copybar no-print"><button class="btn pri big" data-copy="form">📋 명단 표 복사 (20줄 × 8칸)</button><button class="btn big" data-copy="enroll">📋 재적 칸 복사 (남·여·계·비고)</button><button class="btn" data-xlsx="form" title="A~G반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button>
       <span style="color:var(--sub);font-size:12.5px">${L}반 작성자: 3학년 ${d.writer.cls}반 ${esc(d.writer.name)}</span></div>
     ${formPaper(L,d)}`;
   }
@@ -740,8 +774,8 @@ function outHTML(){
   const d=promData(UI.promCls);
   return head+`<div class="toolbar no-print" style="justify-content:center"><div class="pill">${pcs.map(x=>`<button data-pcls="${x}" class="${+UI.promCls===x?'on':''}">3학년 ${x}반</button>`).join('')}</div></div>
     ${d.U.length?`<div class="howto" style="background:var(--warnSoft);color:#7a4306">성별이 입력되지 않은 학생이 있어 표에서 빠졌어요: ${d.U.map(s=>esc(s.name)).join(', ')}</div>`:''}
-    <div class="howto"><b>한글에 붙여 넣는 법</b><ol><li><b>자료표 복사</b> → 한글 양식의 <b>순 1</b> 칸에 커서를 두고 <b>Ctrl+V</b> → <b>내용만 덮어쓰기</b>. (${d.rows.length}줄 × 7칸)</li><li>순 번호 칸까지 함께 들어가므로 양식의 첫 칸부터 붙여 넣으면 됩니다.</li></ol></div>
-    <div class="copybar no-print"><button class="btn pri big" data-copy="prom">📋 자료표 복사 (${d.rows.length}줄 × 7칸)</button><button class="btn" onclick="window.print()">🖨 인쇄</button><span style="color:var(--sub);font-size:12.5px">남 ${d.M.length}명 · 여 ${d.F.length}명</span></div>
+    <div class="howto"><b>한글에 붙여 넣는 법</b><ol><li><b>자료표 복사</b> → 한글 양식의 <b>순 1</b> 칸에 커서를 두고 <b>Ctrl+V</b> → <b>내용만 덮어쓰기</b>. (${d.rows.length}줄 × 7칸)</li><li>순 번호 칸까지 함께 들어가므로 양식의 첫 칸부터 붙여 넣으면 됩니다.</li><li>그래도 빈칸으로 들어가면 <b>📥 엑셀로 받기</b>로 파일을 열어 해당 범위를 복사해 붙여 넣으세요. (반별 시트)</li></ol></div>
+    <div class="copybar no-print"><button class="btn pri big" data-copy="prom">📋 자료표 복사 (${d.rows.length}줄 × 7칸)</button><button class="btn" data-xlsx="prom" title="1~6반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button><span style="color:var(--sub);font-size:12.5px">남 ${d.M.length}명 · 여 ${d.F.length}명</span></div>
     ${promPaper(UI.promCls,d)}`;
 }
 function formPaper(L,d){
@@ -753,7 +787,7 @@ function formPaper(L,d){
       <tr><td>${d.enroll[0]}</td><td>${d.enroll[1]}</td><td>${d.enroll[2]}</td><td style="font-size:11px">${esc(d.enroll[3])}</td></tr></table>
     <table><thead><tr><th style="width:5%">연번</th><th style="width:16%">학생명(성별)</th><th style="width:10%">${String(c.year-1).slice(2)}학년도<br>반번호</th><th style="width:19%">기타</th><th style="width:5%">연번</th><th style="width:16%">학생명(성별)</th><th style="width:10%">${String(c.year-1).slice(2)}학년도<br>반번호</th><th style="width:19%">기타</th></tr></thead>
     <tbody>${d.rows.map(r=>`<tr>${r.map((v,j)=>`<td class="${j%4===3?'':''}" style="${j%4===3?'font-size:11px':''}">${j%4===3&&v.startsWith('전학 예정')?`<span class="red">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    <div class="foot">* 참고 1. 번호는 가, 나, 다 순으로 정함. 2. 반 표시는 A, B, C, D, E, F, G, H반으로 표시함. 3. 전퇴예정자는 남여의 끝 번호에 부여함.</div></div>`;
+    <div class="foot" style="display:flex"><span style="white-space:pre">* 참고 </span><span>1. 번호는 가, 나, 다 순으로 정함.<br>2. 반 표시는 A, B, C, D, E, F, G, H반으로 표시함.<br>3. 전퇴예정자는 남여의 끝 번호에 부여함.</span></div></div>`;
 }
 function promPaper(pc,d){
   const c=cfg();
@@ -783,7 +817,7 @@ function setHTML(){
     <h3 style="margin-top:18px">편성표 작성자 (새 반별)</h3>
     <div class="kv">${classes().map(L=>`<label>${c.grade}학년 ${L}반</label><select class="inp" data-writer="${L}" style="width:200px">${prevClassList().map(k=>`<option value="${k}" ${+c.writerOf[L]===k?'selected':''}>3학년 ${k}반 ${esc(c.teachers[k]||'')}</option>`).join('')}</select>`).join('')}</div>
     <h3 style="margin-top:18px">자주 쓰는 특이사항</h3>
-    <input class="inp" id="presets" value="${esc(c.presets.join(', '))}" style="width:100%"><p class="help" style="margin-top:4px">쉼표로 구분. 명단의 ＋ 버튼에 나타납니다.</p>
+    <input class="inp" id="presets" value="${esc(c.presets.join(', '))}" style="width:100%"><p class="help" style="margin-top:4px">쉼표로 구분. 명단의 '＋ 눌러서 선택' 버튼에 나타납니다.</p>
   </div>
   <div>
   <div class="card"><h2>명단 불러오기</h2>
@@ -824,12 +858,51 @@ async function importRows(list){
 function loadXLSX(){ return new Promise((res,rej)=>{ if(window.XLSX) return res(); const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload=res; s.onerror=rej; document.head.appendChild(s); }); }
 function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 
+/* ---- 자주 쓰는 특이사항 팝업 ---- */
+let POP=null;
+function noteParts(n){ return (n||'').split(/\s*,\s*/).map(x=>x.trim()).filter(Boolean); }
+function openTags(id, anchor){
+  POP={id}; let el=$('#pop'); if(!el){ el=document.createElement('div'); el.id='pop'; document.body.appendChild(el); }
+  drawTags();
+  const r=anchor.getBoundingClientRect(), h=el.offsetHeight;
+  el.style.top=(r.bottom+6+h>innerHeight ? Math.max(8,r.top-6-h) : r.bottom+6)+'px';
+  el.style.left=Math.min(innerWidth-316, Math.max(8, r.left))+'px';
+}
+function drawTags(){
+  const el=$('#pop'); if(!el||!POP) return; const st=byId(POP.id); if(!st){ closeTags(); return; }
+  const parts=noteParts(st.note);
+  el.innerHTML=`<div class="pt">${esc(st.name)} · 자주 쓰는 특이사항</div><div class="ps">눌러서 추가하고, 다시 누르면 빠져요. 여러 개를 이어서 고를 수 있어요.</div>
+    <div class="tags">${cfg().presets.map(p=>`<button class="tag ${parts.includes(p)?'on':''}" data-tag="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <div class="pf"><span>${parts.length?'입력됨: '+esc(parts.join(', ')):'아직 없음'}</span><button class="btn sm pri" data-tclose="1">닫기</button></div>`;
+}
+function closeTags(){ POP=null; const el=$('#pop'); if(el) el.remove(); }
+
+/* ---- 분리 학생 이름 찾기 (한글 입력이 깨지지 않도록 입력칸은 다시 그리지 않음) ---- */
+function pickList(inp){
+  const q=inp.value.trim(); const box=$('#'+inp.id+'List'); if(!box) return;
+  const other = inp.dataset.slot==='a'? UI.cf.b : UI.cf.a;
+  const L=q? active().filter(st=>st.name.includes(q)&&st.id!==other).sort((a,b)=>ko(a.name,b.name)).slice(0,12):[];
+  box.innerHTML=L.map(st=>`<div class="pk-item" data-pick="${st.id}" data-slot="${inp.dataset.slot}"><span class="${gCls(st)}" style="font-weight:600">${esc(st.name)}</span><small>3학년 ${st.cls}반 ${st.num}번${st.new_cls?' · 4학년 '+st.new_cls+'반':''}</small></div>`).join('')
+    || (q?'<div class="pk-item" style="color:var(--sub);cursor:default">찾는 학생이 없어요</div>':'');
+}
+function pickStudent(slot, id){
+  const st=byId(id); if(!st) return; UI.cf[slot]=id; UI.cf[slot+'Text']='';
+  const inp=$(slot==='a'?'#cfA':'#cfB'); inp.value=stLabel(st); inp.classList.add('picked');
+  const box=$('#'+inp.id+'List'); if(box) box.innerHTML='';
+  if(slot==='a' && !UI.cf.b) $('#cfB').focus(); else if(slot==='b') $('#cfM').focus();
+}
+
 /* ====== 이벤트 ====== */
 document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a,input[type=checkbox],[data-st]'); if(!t) return;
   const d=t.dataset;
   if(t.id==='lgGo'){ doLogin(false); return; }
   if(t.id==='lgLocal'){ e.preventDefault(); doLogin(true); return; }
+  if(t.closest('#pop')){
+    if(d.tag && POP){ const st=byId(POP.id); let parts=noteParts(st.note); parts=parts.includes(d.tag)?parts.filter(x=>x!==d.tag):[...parts,d.tag]; patch([{id:st.id,note:parts.join(', ')}], `${st.name} 특이사항`); drawTags(); }
+    if(d.tclose) closeTags();
+    return;
+  }
   if(t.closest('#modal')) return;
   if(d.tab){ UI.tab=d.tab; render(); window.scrollTo(0,0); return; }
   if(d.fcls){ UI.fcls=d.fcls; render(); return; }
@@ -841,6 +914,7 @@ document.addEventListener('click', async e=>{
   if(d.swapfor){ swapDialog(d.swapfor); return; }
   if(d.st){ swapDialog(d.st); return; }
   if(d.unconf){ const [a,b]=d.unconf.split('|'); setConflict(a,b,false,''); return; }
+  if(d.xlsx){ downloadXlsx(d.xlsx); return; }
   if(d.copy){
     if(d.copy==='form'){ const fd=formData(UI.outCls); const c=tableClip(fd.rows,(v,j)=>j%4===3&&v.startsWith('전학')); copyRich(c.html,c.text); }
     if(d.copy==='enroll'){ const fd=formData(UI.outCls); const c=tableClip([fd.enroll]); copyRich(c.html,c.text); }
@@ -869,10 +943,11 @@ document.addEventListener('click', async e=>{
     if(d.act==='transfer') patch([{id, transfer:t.checked}], `${s.name} 전학 예정 ${t.checked?'표시':'해제'}`);
     if(d.act==='lock') patch([{id, locked:!s.locked}]);
     if(d.act==='confdlg') confDialog(id);
+    if(d.act==='tags'){ if(POP&&POP.id===id) closeTags(); else openTags(id,t); }
     if(d.act==='del'){ if(confirm(`${s.name} 학생을 명단에서 삭제할까요? (설정 탭에서 복원할 수 있어요)`)){ UI.sel.delete(id); patch([{id,deleted:true,new_cls:null}], `삭제: ${s.name}`); } }
     return;
   }
-  if(t.id==='cfAdd'){ const a=findByLabel($('#cfA').value), b=findByLabel($('#cfB').value); if(!a||!b){ toast('학생을 목록에서 골라 주세요 (이름이 같으면 반-번호까지).','err'); return; } if(a.id===b.id) return; setConflict(a.id,b.id,true,$('#cfM').value.trim()); return; }
+  if(t.id==='cfAdd'){ const a=(UI.cf.a&&byId(UI.cf.a))||findByLabel($('#cfA').value), b=(UI.cf.b&&byId(UI.cf.b))||findByLabel($('#cfB').value); if(!a||!b){ toast('학생을 목록에서 골라 주세요 (이름이 같으면 반-번호까지).','err'); return; } if(a.id===b.id) return; setConflict(a.id,b.id,true,$('#cfM').value.trim()); UI.cf={}; render(); toast(`${a.name} ↔ ${b.name} 분리 지정했어요`); return; }
   if(t.id==='runAuto'||t.id==='runAuto2'){
     t.disabled=true; t.textContent='계산 중…';
     setTimeout(()=>{ const r=runAuto(); if(!r){ toast('배정할 학생이 없어요 (모두 고정됨).','err'); render(); return; }
@@ -894,7 +969,6 @@ document.addEventListener('change', async e=>{
   if(t.id==='view'){ UI.view=t.value; render(); return; }
   if(d.crit){ UI.crit[d.crit]=t.checked; return; }
   if(t.classList.contains('note')){ const s=byId(d.id); const v=t.value.trim(); if(s&&s.note!==v) patch([{id:s.id,note:v}], `${s.name} 특이사항`); return; }
-  if(t.classList.contains('preset')){ const s=byId(d.id); const v=t.value; t.value=''; if(s&&v){ const cur=(s.note||'').trim(); if(!cur.split(/,\s*/).includes(v)) { const nv=cur?cur+', '+v:v; t.blur(); patch([{id:s.id,note:nv}], `${s.name} 특이사항`); } } return; }
   if(d.act==='cls'){ const tr=t.closest('tr[data-id]'); const s=byId(tr.dataset.id); t.blur(); patch([{id:s.id,new_cls:t.value||null}], `${s.name} → ${t.value||'미배정'}`); return; }
   if(d.cfg){ let v = t.type==='checkbox'?t.checked : (t.type==='number'||d.cfg==='classCount')?+t.value : t.value; t.blur(); saveCfg({[d.cfg]:v}); return; }
   if(d.teacher){ const c=cfg(); t.blur(); saveCfg({teachers:{...c.teachers,[d.teacher]:t.value.trim()}}); return; }
@@ -907,11 +981,29 @@ document.addEventListener('change', async e=>{
     t.value=''; return;
   }
 });
-document.addEventListener('input', e=>{ if(e.target.id==='q'){ UI.q=e.target.value; clearTimeout(window._qt); window._qt=setTimeout(()=>{ const pos=e.target.selectionStart; render(); const q=$('#q'); if(q){ q.focus(); q.setSelectionRange(pos,pos);} },250); } });
+let COMPOSING=false;
+function schedQ(el){ UI.q=el.value; clearTimeout(window._qt); window._qt=setTimeout(()=>{ if(COMPOSING) return; const q0=$('#q'); const had=q0&&document.activeElement===q0; const pos=q0?q0.selectionStart:0; render(); const q=$('#q'); if(q&&had){ q.focus(); q.setSelectionRange(pos,pos);} },350); }
+document.addEventListener('compositionstart', ()=>{ COMPOSING=true; });
+document.addEventListener('compositionend', e=>{ COMPOSING=false; if(e.target.id==='q') schedQ(e.target); });
+document.addEventListener('input', e=>{
+  const t=e.target;
+  if(t.id==='q'){ if(e.isComposing){ UI.q=t.value; return; } schedQ(t); return; }
+  if(t.classList && t.classList.contains('pk')){ const sl=t.dataset.slot; UI.cf[sl]=null; UI.cf[sl+'Text']=t.value; t.classList.remove('picked'); pickList(t); return; }
+  if(t.id==='cfM'){ UI.cf.memo=t.value; return; }
+});
+document.addEventListener('mousedown', e=>{
+  const it=e.target.closest && e.target.closest('.pk-item[data-pick]');
+  if(it){ e.preventDefault(); pickStudent(it.dataset.slot, it.dataset.pick); return; }
+  if(POP && !e.target.closest('#pop') && !e.target.closest('[data-act=tags]')) closeTags();
+}, true);
+document.addEventListener('focusout', e=>{ if(e.target.classList && e.target.classList.contains('pk')){ const b=$('#'+e.target.id+'List'); setTimeout(()=>{ if(b) b.innerHTML=''; },150); } });
+document.addEventListener('scroll', e=>{ if(POP && !(e.target.closest && e.target.closest('#pop'))) closeTags(); }, true);
 document.addEventListener('keydown', e=>{
   if(e.key==='Enter' && e.target.classList && e.target.classList.contains('note')) e.target.blur();
   if(e.key==='Enter' && (e.target.id==='lgCode'||e.target.id==='lgWho2')) doLogin(false);
+  if(e.key==='Escape' && POP){ closeTags(); return; }
   if(e.key==='Escape' && $('#modal').innerHTML) closeModal();
+  if(e.key==='Enter' && e.target.classList && e.target.classList.contains('pk')){ const f=$('#'+e.target.id+'List .pk-item[data-pick]'); if(f){ e.preventDefault(); pickStudent(f.dataset.slot, f.dataset.pick); } }
 });
 // 끌어서 반 옮기기
 document.addEventListener('dragstart', e=>{ const s=e.target.closest&&e.target.closest('[data-st]'); if(s){ e.dataTransfer.setData('text/plain', s.dataset.st); e.dataTransfer.effectAllowed='move'; } });
