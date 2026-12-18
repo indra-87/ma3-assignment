@@ -742,16 +742,15 @@ function swapDialog(id){
 function closeModal(){ $('#modal').innerHTML=''; $('#modal').onclick=null; render(); }
 
 /* ---- ⑤ 제출 양식 ---- */
+const FORM_ROWS=25;
 function formData(letter){
   const c=cfg(); const st=classStats(letter); const L=sortForClass(st.list);
-  const cell=(s,i)=> s ? [String(i+1), `${s.name} (${s.gender||'?'})`, prevNo(s), (s.transfer?'전학 예정':'') + (c.etcNotes&&etcText(s)?(s.transfer?', ':'')+etcText(s):'')] : [i<20?String(i+1):'', '', '', ''];
-  const rows=[]; const nrows=Math.max(20, Math.ceil(L.length/2));
-  const half = L.length>40 ? Math.ceil(L.length/2) : 20;
-  for(let i=0;i<Math.max(20,half);i++){ const a=L[i], b=L[i+half]; const left=a?cell(a,i):[String(i+1),'','','']; const right=b?cell(b,i+half):['','','','']; rows.push([...left,...right]); }
+  const n=Math.max(FORM_ROWS, L.length); const rows=[];
+  for(let i=0;i<n;i++){ const x=L[i]; rows.push(x ? [String(i+1), x.name, x.gender||'?', prevNo(x), formVal(x,'etc',i)] : [String(i+1),'','','','']); }
   const trs=[]; if(st.trM) trs.push(`남 ${st.trM}명`); if(st.trF) trs.push(`여 ${st.trF}명`);
   const note = trs.length ? trs.join(', ')+' 전학 예정' : '';
-  const wc=c.writerOf[letter]; 
-  return {rows, enroll:[String(st.m),String(st.f),String(st.total),note], L, st, writer:{cls:wc, name:c.teachers[wc]||''}, over:L.length>40};
+  const wc=c.writerOf[letter];
+  return {rows, enroll:[String(st.m),String(st.f),String(st.total),note], L, st, writer:{cls:wc, name:c.teachers[wc]||''}, over:L.length>FORM_ROWS};
 }
 function promData(pc){
   const c=cfg(); const L=active().filter(s=>s.cls===+pc);
@@ -781,10 +780,10 @@ async function copyRich(html, text){
 async function downloadXlsx(kind){
   try{ await loadXLSX(); }catch(e){ toast('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.','err'); return; }
   const c=cfg(); const wb=XLSX.utils.book_new();
-  const addSheet=(name,rows)=>{ const ws=XLSX.utils.aoa_to_sheet(rows.map(r=>r.map(v=>String(v)))); ws['!cols']=rows[0].map((_,j)=>({wch:[6,14,10,20][j%4]||12})); XLSX.utils.book_append_sheet(wb,ws,name); };
+  const addSheet=(name,rows)=>{ const ws=XLSX.utils.aoa_to_sheet(rows.map(r=>r.map(v=>String(v)))); ws['!cols']=rows[0].map((_,j)=>({wch:(rows[0].length===5?[6,12,6,12,26]:[6,12,10,12,12,12,10])[j]||12})); XLSX.utils.book_append_sheet(wb,ws,name); };
   if(kind==='form'){
     for(const L of classes()){ const d=formData(L);
-      addSheet(`${L}반`, [['연번','학생명(성별)',`${String(c.year-1).slice(2)}학년도 반번호`,'기타','연번','학생명(성별)',`${String(c.year-1).slice(2)}학년도 반번호`,'기타'], ...d.rows, [], ['재적','남','여','계','비고'], ['',...d.enroll]]); }
+      addSheet(`${L}반`, [['연번','학생명','성별',`${String(c.year-1).slice(2)}학년도 반번호`,'기타'], ...d.rows, [], ['재적','남','여','계','비고'], ['',...d.enroll]]); }
     XLSX.writeFile(wb, `${c.year}학년도_학급편성표_${c.grade}학년.xlsx`);
   } else {
     for(const pc of prevClassList()){ const d=promData(pc);
@@ -801,12 +800,12 @@ function outHTML(){
     const unas=active().filter(s=>!s.new_cls).length;
     return head+hw+`<div class="toolbar no-print" style="justify-content:center"><div class="pill">${C.map(x=>`<button data-ocls="${x}" class="${L===x?'on':''}">${x}반</button>`).join('')}</div></div>
     ${unas?`<div class="howto" style="background:var(--warnSoft);color:#7a4306">아직 미배정 학생이 ${unas}명 있어요.</div>`:''}
-    ${d.over?`<div class="howto" style="background:var(--badSoft);color:#8b1c1c">이 반은 40명을 넘어 양식(한쪽 20명 × 2)에 다 들어가지 않아요.</div>`:''}
+    ${d.over?`<div class="howto" style="background:var(--badSoft);color:#8b1c1c">이 반은 25명을 넘어 양식(25줄)에 다 들어가지 않아요.</div>`:''}
     <div class="howto"><b>표 복사로 붙여 넣는 법</b> (한글 파일로 받기가 어려울 때)<ol>
-      <li><b>명단 표 복사</b> → 한글 양식의 <b>연번 1</b> 칸(왼쪽 위)에 커서를 두고 <b>Ctrl+V</b> → '셀 붙이기'에서 <b>내용만 덮어쓰기</b> 선택. (20줄 × 8칸이 그대로 들어갑니다)</li>
+      <li><b>명단 표 복사</b> → 한글 양식의 <b>연번 1</b> 칸(왼쪽 위)에 커서를 두고 <b>Ctrl+V</b> → '셀 붙이기'에서 <b>내용만 덮어쓰기</b> 선택. (${d.rows.length}줄 × 5칸: 연번·학생명·성별·반번호·기타)</li>
       <li><b>재적 칸 복사</b> → '2027학년도 재적' 줄의 <b>남</b> 칸에 커서를 두고 같은 방법으로 붙여 넣기. (남·여·계·비고 4칸)</li>
       <li>그래도 빈칸으로 들어가면 <b>📥 엑셀로 받기</b>로 파일을 열어 해당 범위를 복사해 붙여 넣으세요. (반별 시트)</li></ol></div>
-    <div class="copybar no-print"><button class="btn pri big" data-copy="form">📋 명단 표 복사 (20줄 × 8칸)</button><button class="btn big" data-copy="enroll">📋 재적 칸 복사 (남·여·계·비고)</button><button class="btn" data-xlsx="form" title="A~G반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button>
+    <div class="copybar no-print"><button class="btn pri big" data-copy="form">📋 명단 표 복사 (${d.rows.length}줄 × 5칸)</button><button class="btn big" data-copy="enroll">📋 재적 칸 복사 (남·여·계·비고)</button><button class="btn" data-xlsx="form" title="A~G반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button>
       <span style="color:var(--sub);font-size:12.5px">${L}반 작성자: 3학년 ${d.writer.cls}반 ${esc(d.writer.name)}</span></div>
     ${formPaper(L,d)}`;
   }
@@ -825,8 +824,8 @@ function formPaper(L,d){
     <div class="writer">작성자 &nbsp;제 &nbsp;${c.prevGrade}학년 &nbsp;&nbsp;${d.writer.cls}반 &nbsp;&nbsp;교사 &nbsp;&nbsp;${esc(d.writer.name)} &nbsp;&nbsp;&nbsp;&nbsp;인</div>
     <table class="enroll" style="width:60%"><tr><td rowspan="2" style="width:30%">${c.year}학년도 재적</td><td>남</td><td>여</td><td>계</td><td>비고</td></tr>
       <tr><td>${d.enroll[0]}</td><td>${d.enroll[1]}</td><td>${d.enroll[2]}</td><td style="font-size:11px">${esc(d.enroll[3])}</td></tr></table>
-    <table><thead><tr><th style="width:5%">연번</th><th style="width:16%">학생명(성별)</th><th style="width:10%">${String(c.year-1).slice(2)}학년도<br>반번호</th><th style="width:19%">기타</th><th style="width:5%">연번</th><th style="width:16%">학생명(성별)</th><th style="width:10%">${String(c.year-1).slice(2)}학년도<br>반번호</th><th style="width:19%">기타</th></tr></thead>
-    <tbody>${d.rows.map(r=>`<tr>${r.map((v,j)=>`<td class="${j%4===3?'':''}" style="${j%4===3?'font-size:11px':''}">${j%4===3&&v.startsWith('전학 예정')?`<span class="red">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <table><thead><tr><th style="width:9%">연번</th><th style="width:20%">학생명</th><th style="width:10%">성별</th><th style="width:16%">${String(c.year-1).slice(2)}학년도 반번호</th><th>기타</th></tr></thead>
+    <tbody>${d.rows.map(r=>`<tr>${r.map((v,j)=>`<td style="${j===4?'font-size:11px':''}">${j===4&&v.startsWith('전학 예정')?`<span class="red">${esc(v)}</span>`:esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="foot" style="display:flex"><span style="white-space:pre">* 참고 </span><span>1. 번호는 가, 나, 다 순으로 정함.<br>2. 반 표시는 A, B, C, D, E, F, G, H반으로 표시함.<br>3. 전퇴예정자는 남여의 끝 번호에 부여함.</span></div></div>`;
 }
 function promPaper(pc,d){
@@ -1149,7 +1148,7 @@ document.addEventListener('click', async e=>{
   if(d.hwfill){ hwpxFill(d.hwfill); return; }
   if(d.hwdel){ if(confirm('이 양식 파일을 지울까요?')){ const k=d.hwdel; const st={...S.settings}; delete st[k]; S.settings=st; render(); write('ma3_del_setting',{p_key:k}); } return; }
   if(d.copy){
-    if(d.copy==='form'){ const fd=formData(UI.outCls); const c=tableClip(fd.rows,(v,j)=>j%4===3&&v.startsWith('전학')); copyRich(c.html,c.text); }
+    if(d.copy==='form'){ const fd=formData(UI.outCls); const c=tableClip(fd.rows,(v,j)=>j===4&&v.startsWith('전학')); copyRich(c.html,c.text); }
     if(d.copy==='enroll'){ const fd=formData(UI.outCls); const c=tableClip([fd.enroll]); copyRich(c.html,c.text); }
     if(d.copy==='prom'){ const pd=promData(UI.promCls); const c=tableClip(pd.rows,(v,j)=>(j===3||j===6)&&v.includes('전학')); copyRich(c.html,c.text); }
     return;
