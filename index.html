@@ -935,6 +935,33 @@ const HW={
     HW.kids(p,'linesegarray').forEach(x=>p.removeChild(x));
   }
 };
+function trNote(list){ const m=list.filter(x=>x.transfer&&x.gender==='남').length, f=list.filter(x=>x.transfer&&x.gender==='여').length;
+  const a=[]; if(m) a.push(`남 ${m}명`); if(f) a.push(`여 ${f}명`); return a.length ? a.join(', ')+((m&&f)?`, 총 ${m+f}명`:'')+' 전학 예정' : ''; }
+// 반편성 일람표: 행마다 [3학년 반 | 남 여 계] [4학년 반 | 남 여 계] [비고]
+function fillSummary(m, doFill){
+  const hdr=m.cells.find(x=>x.text==='비고'); const noteCol=hdr?hdr.c:null;
+  const labels=m.cells.filter(x=>x.rs===2 && (/^\d+반$/.test(x.text)||/^[A-H]반$/.test(x.text)||x.text==='계'));
+  if(!labels.length) return false;
+  if(!doFill) return true;
+  const A=active(), C=classes();
+  const cnt=L=>{ const mm=L.filter(x=>x.gender==='남').length, ff=L.filter(x=>x.gender==='여').length; return [mm,ff,L.length].map(String); };
+  const rowsDone=new Set();
+  for(const lb of labels){
+    let list=null, isNew=false;
+    if(/^\d+반$/.test(lb.text)){ const n=parseInt(lb.text); list= prevClassList().includes(n) ? A.filter(x=>x.cls===n) : null; }
+    else if(/^[A-H]반$/.test(lb.text)){ const L=lb.text[0]; isNew=true; list= C.includes(L) ? A.filter(x=>x.new_cls===L) : null; }
+    else { isNew = lb.c>0; list = isNew ? A.filter(x=>x.new_cls) : A; }
+    // 이 라벨 오른쪽의 남·여·계 머리칸
+    const row=m.cells.filter(x=>x.r===lb.r && x.c>lb.c).sort((a,b)=>a.c-b.c);
+    const heads=[]; for(const x of row){ if(['남','여','계'].includes(x.text) && x.rs===1){ heads.push(x); if(heads.length===3) break; } else if(x.rs===2) break; }
+    const vals = list ? cnt(list) : ['','',''];
+    heads.forEach((h,j)=>{ const cell=m.at(h.r+1,h.c); if(cell) HW.setText(cell.tc, vals[j]); });
+    if(isNew && noteCol!=null && !rowsDone.has(lb.r)){ rowsDone.add(lb.r);
+      const nc=m.at(lb.r,noteCol); const nc2=m.at(lb.r+1,noteCol);
+      if(nc) HW.setText(nc.tc, list?trNote(list):''); if(nc2 && nc2.rs===1 && nc && nc.rs===1) HW.setText(nc2.tc,''); }
+  }
+  return true;
+}
 async function hwpxProcess(buf, doFill){
   await loadJSZip();
   const zip=await JSZip.loadAsync(buf);
@@ -949,7 +976,7 @@ async function hwpxProcess(buf, doFill){
     const nid=String(Math.max(...cps.map(c=>+c.getAttribute('id')||0))+1); const cl=b.cloneNode(true); cl.setAttribute('id',nid); cl.setAttribute('textColor','#FF0000');
     const par=b.parentNode; par.appendChild(cl); if(par.hasAttribute('itemCnt')) par.setAttribute('itemCnt',String(HW.kids(par,'charPr').length));
     redCache.set(base,nid); return nid; };
-  const C=classes(), pcs=prevClassList(); const rep={form:[],enroll:[],prom:[],warn:[]}; const out={};
+  const C=classes(), pcs=prevClassList(); const rep={form:[],enroll:[],prom:[],warn:[],summary:false}; const out={};
   let formIdx=0, promIdx=0;
   for(const sn of secNames){
     const xml=await zip.file(sn).async('string'); const decl=(xml.match(/^<\?xml[^>]*\?>/)||[''])[0];
@@ -971,7 +998,9 @@ async function hwpxProcess(buf, doFill){
             changed=true; } } }
       // 재적 (남·여·계·비고)
       const tx=m.cells.map(x=>x.text).join('');
-      if(tx.includes('재적')){ const hn=m.cells.find(x=>x.text==='남'); if(hn){ const row=m.cells.filter(x=>x.r===hn.r); const pos=['남','여','계','비고'].map(w=>row.find(x=>x.text===w));
+      const isSummary = tx.includes('2026학년도재적') && tx.includes('2027학년도학급');
+      if(isSummary){ const ok=fillSummary(m, doFill); if(ok){ rep.summary=true; if(doFill) changed=true; } }
+      if(!isSummary && tx.includes('재적')){ const hn=m.cells.find(x=>x.text==='남'); if(hn){ const row=m.cells.filter(x=>x.r===hn.r); const pos=['남','여','계','비고'].map(w=>row.find(x=>x.text===w));
         if(pos.every(Boolean)){ const L=letter||C[formIdx]; if(C.includes(L)){ rep.enroll.push(L);
           if(doFill){ const d=formData(L); pos.forEach((h,j)=>{ const cell=m.at(h.r+h.rs,h.c); if(cell) HW.setText(cell.tc, d.enroll[j]||''); }); changed=true; } } } } }
       // 진급처리 자료표
@@ -990,12 +1019,13 @@ async function hwpxProcess(buf, doFill){
   if(hdoc && redCache.size) out[hdrName]=hdrDecl+ser.serializeToString(hdoc).replace(/^<\?xml[^>]*\?>/,'');
   const nz=new JSZip();
   if(zip.files['mimetype']) nz.file('mimetype', await zip.file('mimetype').async('uint8array'), {compression:'STORE', createFolders:false});
-  for(const n of Object.keys(zip.files)){ const f=zip.files[n]; if(f.dir||n==='mimetype') continue; nz.file(n, out[n]!=null ? out[n] : await f.async('uint8array'), {compression:'DEFLATE', createFolders:false}); }
+  for(const n of Object.keys(zip.files)){ const f=zip.files[n]; if(f.dir||n==='mimetype') continue; const stored = f._data && f._data.compression && f._data.compression.magic==='\x00\x00';
+    nz.file(n, out[n]!=null ? out[n] : await f.async('uint8array'), {compression: stored&&out[n]==null ? 'STORE' : 'DEFLATE', createFolders:false}); }
   const blob=await nz.generateAsync({type:'blob', mimeType:'application/hwp+zip'});
   return {rep, blob};
 }
 function repText(rep){
-  const parts=[]; if(rep.form.length) parts.push('학급 편성표 '+rep.form.join('·')+'반'); if(rep.enroll.length) parts.push('재적 칸 '+rep.enroll.length+'개'); if(rep.prom.length) parts.push('진급처리 자료표 3학년 '+rep.prom.join('·')+'반');
+  const parts=[]; if(rep.summary) parts.push('반편성 일람표'); if(rep.form.length) parts.push('학급 편성표 '+rep.form.join('·')+'반'); if(rep.enroll.length) parts.push('재적 칸 '+rep.enroll.length+'개'); if(rep.prom.length) parts.push('진급처리 자료표 3학년 '+rep.prom.join('·')+'반');
   return parts.join(', ')||'채울 표를 찾지 못했어요';
 }
 function hwpxFiles(){ return Object.keys(S.settings||{}).filter(k=>k.startsWith('file:')&&S.settings[k]).map(k=>({key:k,...S.settings[k]})).sort((a,b)=>String(a.at).localeCompare(String(b.at))); }
