@@ -191,3 +191,12 @@ to anon, authenticated;
 
 -- 첫 비밀번호는 별도로 설정합니다 (이 파일에 넣지 않음):
 -- insert into ma3_meta(id, rev, pass_hash) values (1, 0, encode(extensions.digest('여기에비밀번호','sha256'),'hex'));
+
+-- 2026-12-18 추가: 같은 반 묶기(쌍둥이 등) ----------------------------------
+alter table public.ma3_conflicts add column if not exists kind text not null default 'sep' check (kind in ('sep','together'));
+-- ma3_conflict: kind='sep'으로 저장 / ma3_together: kind='together'로 저장 (같은 구조, Supabase에 적용됨)
+
+-- 2026-12-18 추가: 한글(HWPX) 양식 파일 공유 ---------------------------------
+-- settings의 'file:' 키에 {name, by, at, size, found, b64} 저장.
+-- ma3_load는 file: 키의 b64를 빼고 돌려주고, 파일 본문은 ma3_get_file(p_code, p_key)로 받음.
+-- ma3_del_setting(p_code, p_key, p_who)는 file: 키만 지움.
