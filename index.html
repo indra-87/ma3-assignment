@@ -962,6 +962,26 @@ function fillSummary(m, doFill){
   }
   return true;
 }
+function formGrid(m){
+  const h=m.cells.filter(x=>x.text==='연번'); if(!h.length) return null;
+  const r0=h[0].r; const row=m.cells.filter(x=>x.r===r0).sort((a,b)=>a.c-b.c);
+  if(!row.some(x=>/^(학생명|성명|이름)/.test(x.text))) return null;
+  const roleOf=t=> t==='연번'?'no' : /^(학생명|성명|이름)\(성별\)$/.test(t)?'nameG' : /^(학생명|성명|이름)$/.test(t)?'name' : t==='성별'?'gender' : /반번호/.test(t)?'prev' : /기타|비고|특이/.test(t)?'etc' : null;
+  const blocks=[]; for(const x of row){ const role=roleOf(x.text); if(role==='no'||!blocks.length) blocks.push([]); blocks[blocks.length-1].push({c:x.c, role}); }
+  const start=r0+Math.max(...h.map(x=>x.rs));
+  const rows=[...new Set(m.cells.filter(x=>x.r>=start).map(x=>x.r))].sort((a,b)=>a-b);
+  return {blocks, rows};
+}
+function formVal(st, role, idx){
+  const c=cfg();
+  if(role==='no') return String(idx+1);
+  if(role==='nameG') return `${st.name} (${st.gender||'?'})`;
+  if(role==='name') return st.name;
+  if(role==='gender') return st.gender||'';
+  if(role==='prev') return prevNo(st);
+  if(role==='etc') return (st.transfer?'전학 예정':'') + (c.etcNotes&&etcText(st)?(st.transfer?', ':'')+etcText(st):'');
+  return '';
+}
 async function hwpxProcess(buf, doFill){
   await loadJSZip();
   const zip=await JSZip.loadAsync(buf);
@@ -987,14 +1007,17 @@ async function hwpxProcess(buf, doFill){
     for(const {tbl,ctx} of found){
       const m=HW.model(tbl);
       const lm=[...ctx.matchAll(/\(\s*([A-H])\s*반\s*\)/g)].pop(); const letter = lm ? lm[1] : null;
-      // 학급 편성표 명단
-      const g=HW.grid(m,['연번','학생명(성별)']);
+      // 학급 편성표 명단 (머리글 이름으로 칸을 찾음: 연번·학생명(성별) 또는 학생명·성별·반번호·기타, 좌우 2단도 가능)
+      const g=formGrid(m);
       if(g){ const L=letter||C[formIdx]; formIdx++;
         if(!C.includes(L)){ rep.warn.push(`편성표 (${L||'?'}반) 표는 반 수 설정에 없어 건너뜀`); }
         else { rep.form.push(L);
-          if(doFill){ const d=formData(L);
-            if(d.rows.length>g.rows.length) rep.warn.push(`${L}반: 양식 줄(${g.rows.length})보다 학생 줄이 많아요`);
-            g.rows.forEach((r,k)=>{ const vals=d.rows[k]||[]; g.cols.forEach((c,j)=>{ const cell=m.at(r,c); if(!cell) return; const v=vals[j]||''; HW.setText(cell.tc, v, (j%4===3&&v.startsWith('전학'))?red:null); }); });
+          if(doFill){ const list=formData(L).L; const R=g.rows.length;
+            if(list.length>R*g.blocks.length) rep.warn.push(`${L}반: 양식 칸(${R*g.blocks.length}명)보다 학생이 많아요`);
+            g.blocks.forEach((blk,b)=>g.rows.forEach((r,k)=>{ const idx=b*R+k; const st=list[idx];
+              blk.forEach(({c,role})=>{ const cell=m.at(r,c); if(!cell||!role) return;
+                const v = !st ? (role==='no'&&b===0 ? String(idx+1) : '') : formVal(st, role, idx);
+                HW.setText(cell.tc, v, (role==='etc'&&st&&st.transfer)?red:null); }); }));
             changed=true; } } }
       // 재적 (남·여·계·비고)
       const tx=m.cells.map(x=>x.text).join('');
