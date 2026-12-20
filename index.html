@@ -128,6 +128,25 @@ table.grid tr.tr-transfer td{background:#fff8f8}
 .col.drop{outline:3px dashed #9db6dd;outline-offset:-3px}
 .col-h{padding:10px 12px 8px;border-bottom:1px solid var(--line)}
 .col-h .t{font-weight:800;font-size:15.5px;color:var(--pri)}
+.col-h.click{cursor:pointer;border-radius:var(--r) var(--r) 0 0}
+.col-h.click:hover{background:var(--priSoft)}
+.col-h .more{float:right;font-size:12px;font-weight:600;color:var(--pri2);margin-top:3px}
+.col-h .tags{margin-top:4px;display:flex;flex-wrap:wrap;gap:3px}
+.col-h .tg{font-size:11px;background:#fff4dc;color:#7a4306;border-radius:5px;padding:0 5px}
+#panel .pbg{position:fixed;inset:0;background:rgba(20,28,45,.35);z-index:45}
+#panel .pnl{position:fixed;top:0;right:0;bottom:0;width:min(860px,96vw);background:var(--bg);z-index:46;box-shadow:-12px 0 32px rgba(15,30,60,.2);display:flex;flex-direction:column}
+#panel .ph{background:var(--pri);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:10px}
+#panel .ph h2{margin:0;font-size:18px;color:#fff}
+#panel .ph .btn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);color:#fff;padding:4px 10px}
+#panel .pb{overflow:auto;padding:16px 18px 40px}
+.dist{border-collapse:collapse;font-size:13px;width:100%}
+.dist th,.dist td{border:1px solid var(--line);padding:5px 8px;text-align:center}
+.dist th{background:#f8f9fb;color:var(--sub);font-weight:600}
+.dist td.lbl{text-align:left;font-weight:600}
+.dist .cur{background:var(--priSoft);font-weight:800;color:var(--pri)}
+.dist .hi{background:var(--badSoft);color:var(--bad);font-weight:800}
+.dist .z{color:#c3c8d1}
+tr.noted td{background:#fffaf0}
 .col-h .t small{font-weight:600;color:var(--sub);font-size:12.5px;margin-left:4px}
 .col-h .m{font-size:12px;color:var(--sub);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
 .col-h .m b{color:var(--ink)}
@@ -203,6 +222,7 @@ table.ct td.c{text-align:center}
 </head>
 <body>
 <div id="app"></div>
+<div id="panel"></div>
 <div id="modal"></div>
 <script>
 'use strict';
@@ -348,6 +368,7 @@ function render(){
   </header>
   <main id="main">${({roster:rosterHTML,conf:confHTML,auto:autoHTML,class:classHTML,out:outHTML,set:setHTML})[UI.tab]()}</main>`;
   setSync('ok');
+  renderPanel();
   window.scrollTo(0, scroll); const tw2=$('.tbl-wrap'); if(tw2) tw2.scrollTop=tscroll;
 }
 
@@ -690,10 +711,57 @@ function classHTML(){
   if(UI.cview==='dup') return head+dupHTML();
   if(UI.cview!=='board') return head+`<div class="issues">${issues.join('')}</div>`+classDetailHTML(UI.cview, dupIds, confSet);
   const col=(letter,list,title)=>{ const st=letter?classStats(letter):null; const L=letter?sortForClass(list):list;
-    return `<div class="col" data-col="${letter||''}"><div class="col-h"><div class="t">${title}</div>
-      ${st?`<div class="m"><span><b>${st.total}</b>명</span><span class="boy">남 <b class="boy">${st.m}</b></span><span class="girl">여 <b class="girl">${st.f}</b></span><span>비고 <b>${st.noted}</b></span>${st.tr?`<span>전학 <b>${st.tr}</b></span>`:''}<span>평균 <b>${st.avg?st.avg.toFixed(1):'-'}</b></span></div>`:`<div class="m"><span><b>${L.length}</b>명</span></div>`}</div>
+    const tg=letter?tagCounts(st.list):[];
+    return `<div class="col" data-col="${letter||''}"><div class="col-h ${letter?'click':''}" ${letter?`data-detail="${letter}" title="눌러서 특이사항까지 자세히 보기"`:''}>${letter?'<span class="more">상세 ›</span>':''}<div class="t">${title}</div>
+      ${st?`<div class="m"><span><b>${st.total}</b>명</span><span class="boy">남 <b class="boy">${st.m}</b></span><span class="girl">여 <b class="girl">${st.f}</b></span><span>비고 <b>${st.noted}</b></span>${st.tr?`<span>전학 <b>${st.tr}</b></span>`:''}<span>평균 <b>${st.avg?st.avg.toFixed(1):'-'}</b></span></div>`:`<div class="m"><span><b>${L.length}</b>명</span></div>`}${tg.length?`<div class="tags">${tg.slice(0,6).map(([k,v])=>`<span class="tg">${esc(k)} ${v}</span>`).join('')}</div>`:''}</div>
       <div class="col-b">${L.map((s,k)=>stChip(s,letter?k+1:'',dupIds,confSet)).join('')}</div></div>`; };
   return head+`<div class="issues">${issues.join('')}</div><div class="board">${unas.length?col('',unas,'미배정'):''}${C.map(c=>col(c,classStats(c).list,`${cfg().grade}학년 ${c}반`)).join('')}</div>`;
+}
+/* ---- 반 상세 보기 (오른쪽 창) ---- */
+function noteTags(st){ const t=[]; if(st.star) t.push('★'.repeat(st.star)); noteParts(st.note).forEach(x=>t.push(x)); if(st.transfer) t.push('전학 예정'); return t; }
+function tagCounts(list){ const m=new Map(); list.forEach(st=>noteTags(st).forEach(t=>m.set(t,(m.get(t)||0)+1)));
+  const order=t=> t==='★★'?0 : t==='★'?1 : t==='전학 예정'?99 : 2;
+  return [...m.entries()].sort((a,b)=>order(a[0])-order(b[0]) || b[1]-a[1] || ko(a[0],b[0])); }
+function renderPanel(){
+  const el=$('#panel'); if(!el) return;
+  if(!UI.detail || UI.tab!=='class' || !classes().includes(UI.detail)){ el.innerHTML=''; return; }
+  const pb=el.querySelector('.pb'); const sc=pb?pb.scrollTop:0;
+  el.innerHTML=detailPanelHTML(UI.detail);
+  const pb2=el.querySelector('.pb'); if(pb2) pb2.scrollTop=sc;
+}
+function detailPanelHTML(c){
+  const C=classes(); const k=C.indexOf(c); const st=classStats(c); const L=sortForClass(st.list);
+  const P=problems(); const confSet=new Set(P.conf.filter(x=>x.cls===c).flatMap(x=>[x.a.id,x.b.id]));
+  const dupBad=new Set(P.dup.filter(x=>x.cls===c).flatMap(x=>x.list.map(s=>s.id)));
+  // 특이사항 분포 (모든 반 비교)
+  const per=Object.fromEntries(C.map(x=>[x,new Map(tagCounts(classStats(x).list))]));
+  const tags=[...new Set(C.flatMap(x=>[...per[x].keys()]))];
+  const order=t=> t==='★★'?0 : t==='★'?1 : t==='전학 예정'?99 : 2;
+  tags.sort((a,b)=>order(a)-order(b) || C.reduce((s,x)=>s+(per[x].get(b)||0),0)-C.reduce((s,x)=>s+(per[x].get(a)||0),0) || ko(a,b));
+  const notedRow=C.map(x=>classStats(x).noted);
+  const cellCls=(vals,j)=>{ const v=vals[j]; const mx=Math.max(...vals), avg=vals.reduce((a,b)=>a+b,0)/vals.length; return [C[j]===c?'cur':'', (v>0&&v===mx&&v>=avg+1.5)?'hi':'', v===0?'z':''].join(' '); };
+  const distRow=(label,vals)=>`<tr><td class="lbl">${esc(label)}</td>${vals.map((v,j)=>`<td class="${cellCls(vals,j)}">${v}</td>`).join('')}</tr>`;
+  const only=UI.detailOnly; const rows=L.map((x,i)=>({x,i})).filter(({x})=>!only||noted(x)||x.transfer);
+  return `<div class="pbg" data-pclose="1"></div><div class="pnl">
+    <div class="ph"><button class="btn" data-detail="${C[(k-1+C.length)%C.length]}" title="이전 반">‹</button><h2>${cfg().grade}학년 ${c}반 상세</h2><button class="btn" data-detail="${C[(k+1)%C.length]}" title="다음 반">›</button><div class="spacer"></div><button class="btn" data-pclose="1">닫기 ✕</button></div>
+    <div class="pb">
+      <div class="sumrow"><span class="sum">합계<b>${st.total}</b></span><span class="sum boy">남<b>${st.m}</b></span><span class="sum girl">여<b>${st.f}</b></span><span class="sum">비고 학생<b>${st.noted}</b></span><span class="sum">★★<b>${st.star2}</b></span><span class="sum">전학 예정<b>${st.tr}</b></span><span class="sum">평가 평균<b>${st.avg?st.avg.toFixed(2):'-'}</b></span></div>
+      <div class="card" style="padding:12px 14px"><h3>특이사항 분포 <span style="font-weight:400;color:var(--sub);font-size:12.5px">— 가운데 파란 칸이 이 반, 빨간 칸은 다른 반보다 눈에 띄게 많은 반</span></h3>
+        ${tags.length?`<div style="overflow:auto"><table class="dist"><thead><tr><th style="text-align:left">특이사항</th>${C.map(x=>`<th class="${x===c?'cur':''}" style="cursor:pointer" data-detail="${x}">${x}반</th>`).join('')}</tr></thead><tbody>
+          ${distRow('비고 학생 수(합계)',notedRow)}
+          ${tags.map(t=>distRow(t, C.map(x=>per[x].get(t)||0))).join('')}</tbody></table></div>`:'<p class="help" style="margin:0">특이사항이 입력된 학생이 없어요.</p>'}
+      </div>
+      <div class="card" style="padding:12px 14px">
+        <div class="toolbar" style="margin-bottom:8px"><h3 style="margin:0">학생 명단 <span style="font-weight:400;color:var(--sub);font-size:12.5px">가나다순 · 전학 예정은 맨 뒤</span></h3><div class="spacer"></div>
+          <label style="font-size:13px"><input type="checkbox" data-ponly="1" ${only?'checked':''}> 특이사항 있는 학생만</label></div>
+        <table class="ct"><thead><tr><th style="width:40px">번호</th><th>이름</th><th style="width:44px">성별</th><th style="width:62px">3학년</th><th style="width:44px">평가</th><th>특이사항</th><th style="width:96px"></th></tr></thead><tbody>
+        ${rows.map(({x,i})=>{ const tp=togPartners(x.id).map(byId).filter(Boolean); return `<tr class="${noted(x)||x.transfer?'noted':''}" style="${confSet.has(x.id)||dupBad.has(x.id)?'background:var(--badSoft)':''}">
+          <td class="c">${i+1}</td><td class="nm ${gCls(x)}">${esc(x.name)}${x.locked?' 📌':''}</td><td class="c">${x.gender||'?'}</td><td class="c mono">${x.cls}-${x.num}</td><td class="c">${x.score||'-'}</td>
+          <td>${x.star?`<b style="color:#d97706">${'★'.repeat(x.star)}</b> `:''}${esc(x.note||'')}${x.transfer?' <span class="badge b-tr">전학 예정</span>':''}${confSet.has(x.id)?' <span class="badge b-conf">분리 위반</span>':''}${dupBad.has(x.id)?` <span class="badge b-dupbad">같은 반 동명</span>`:''}${tp.length?` <span class="badge b-tog" title="${esc(tp.map(o=>o.name).join(', '))}">묶음</span>`:''}</td>
+          <td style="white-space:nowrap"><button class="btn sm" data-swapfor="${x.id}">이동·교환</button></td></tr>`; }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--sub);padding:18px">해당 학생이 없어요.</td></tr>'}
+        </tbody></table>
+      </div>
+    </div></div>`;
 }
 function classDetailHTML(c, dupIds, confSet){
   const st=classStats(c); const L=sortForClass(st.list);
@@ -1125,7 +1193,7 @@ function pickStudent(slot, id){
 
 /* ====== 이벤트 ====== */
 document.addEventListener('click', async e=>{
-  const t=e.target.closest('button,a,input[type=checkbox],[data-st]'); if(!t) return;
+  const t=e.target.closest('button,a,input[type=checkbox],[data-st],[data-detail],[data-pclose]'); if(!t) return;
   const d=t.dataset;
   if(t.id==='lgGo'){ doLogin(false); return; }
   if(t.id==='lgLocal'){ e.preventDefault(); doLogin(true); return; }
@@ -1142,6 +1210,9 @@ document.addEventListener('click', async e=>{
   if(d.ocls){ UI.outCls=d.ocls; render(); return; }
   if(d.pcls){ UI.promCls=+d.pcls; render(); return; }
   if(d.amode){ UI.autoMode=d.amode; render(); return; }
+  if(d.detail){ UI.detail=d.detail; renderPanel(); return; }
+  if(d.pclose){ UI.detail=null; renderPanel(); return; }
+  if(d.ponly){ UI.detailOnly=t.checked; renderPanel(); return; }
   if(d.swapfor){ swapDialog(d.swapfor); return; }
   if(d.st){ swapDialog(d.st); return; }
   if(d.xlsx){ downloadXlsx(d.xlsx); return; }
@@ -1243,7 +1314,8 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Enter' && e.target.classList && e.target.classList.contains('note')) e.target.blur();
   if(e.key==='Enter' && (e.target.id==='lgCode'||e.target.id==='lgWho2')) doLogin(false);
   if(e.key==='Escape' && POP){ closeTags(); return; }
-  if(e.key==='Escape' && $('#modal').innerHTML) closeModal();
+  if(e.key==='Escape' && $('#modal').innerHTML){ closeModal(); return; }
+  if(e.key==='Escape' && UI.detail){ UI.detail=null; renderPanel(); return; }
   if(e.key==='Enter' && e.target.classList && e.target.classList.contains('pk')){ const f=$('#'+e.target.id+'List .pk-item[data-pick]'); if(f){ e.preventDefault(); pickStudent(f.dataset.slot, f.dataset.pick); } }
 });
 // 끌어서 반 옮기기
