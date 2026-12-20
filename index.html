@@ -666,6 +666,8 @@ function autoHTML(){
     <div class="toolbar" style="margin-top:14px">
       <div class="pill"><button data-amode="all" class="${UI.autoMode==='all'?'on':''}">처음부터 다시 배정 (고정 학생 제외)</button><button data-amode="rest" class="${UI.autoMode==='rest'?'on':''}">미배정 학생만 배정</button></div>
       <button class="btn pri big" id="runAuto">자동 배정 실행</button>
+      <div class="spacer"></div>
+      <button class="btn big danger" id="resetAssign" ${assigned||locked?'':'disabled'}>↺ 배정 초기화</button>
     </div>
   </div>
   ${r?`<div class="card">
@@ -805,6 +807,34 @@ function swapDialog(id){
     if(t.dataset.mv!==undefined){ patch([{id, new_cls:t.dataset.mv||null}], `${s.name} → ${t.dataset.mv||'미배정'}`); closeModal(); }
     if(t.dataset.lk){ patch([{id, locked:!s.locked}], null); closeModal(); }
     if(t.dataset.sw){ const o=byId(t.dataset.sw); const a=s.new_cls, b=o.new_cls; patch([{id, new_cls:b},{id:o.id,new_cls:a}], `교환: ${s.name}(${a}→${b}) ↔ ${o.name}(${b}→${a})`); closeModal(); toast(`${s.name} ↔ ${o.name} 맞바꿨어요`); }
+  };
+}
+function resetDialog(){
+  const A=active(); const asg=A.filter(s=>s.new_cls), lk=A.filter(s=>s.locked);
+  const keep=asg.filter(s=>!s.locked).length;
+  $('#modal').innerHTML=`<div class="modal-bg" data-close="1"><div class="modal" style="max-width:520px">
+    <button class="x" data-close="1">×</button>
+    <h3>반 배정 초기화</h3>
+    <p class="help">모든 선생님 화면에서 4학년 반 배정이 지워지고 <b>미배정</b>으로 돌아갑니다. 성별·평가·특이사항·분리/묶음 지정은 그대로 남아요.</p>
+    <div class="sumrow"><span class="sum">배정된 학생<b>${asg.length}</b></span><span class="sum">📌 고정<b>${lk.length}</b></span></div>
+    <div style="display:grid;gap:8px;margin-top:6px">
+      <button class="btn big" data-reset="keep" ${keep?'':'disabled'}>고정(📌) 학생은 그대로 두고 초기화 <span style="color:var(--sub);font-weight:500">(${keep}명 해제)</span></button>
+      <button class="btn big danger" data-reset="all">모두 초기화 — 고정도 해제 <span style="font-weight:500">(${asg.length}명 해제${lk.length?`, 고정 ${lk.length}명 해제`:''})</span></button>
+      <button class="btn" data-close="1">취소</button>
+    </div>
+    <p class="help" style="margin:12px 0 0">혹시 모르니 초기화 전에 <b>설정 → 전체 백업</b>으로 지금 상태를 받아 둘 수 있어요.</p>
+  </div></div>`;
+  $('#modal').onclick=e=>{
+    const t=e.target.closest('button,[data-close]'); if(!t) return;
+    if(t.dataset.close){ closeModal(); return; }
+    if(t.dataset.reset){
+      const all=t.dataset.reset==='all';
+      const rows=active().filter(s=> all ? (s.new_cls||s.locked) : (s.new_cls&&!s.locked)).map(s=> all ? {id:s.id,new_cls:null,locked:false} : {id:s.id,new_cls:null});
+      if(!rows.length){ closeModal(); return; }
+      if(!confirm(all?`${rows.length}명의 반 배정과 고정을 모두 지울까요?`:`고정 학생을 빼고 ${rows.length}명의 반 배정을 지울까요?`)) return;
+      UI.auto=null; patch(rows, all?`반 배정 전체 초기화 (${rows.length}명)`:`반 배정 초기화, 고정 학생 제외 (${rows.length}명)`);
+      closeModal(); toast('반 배정을 초기화했어요');
+    }
   };
 }
 function closeModal(){ $('#modal').innerHTML=''; $('#modal').onclick=null; render(); }
@@ -1266,6 +1296,7 @@ document.addEventListener('click', async e=>{
     return;
   }
   if(t.id==='cancelAuto'){ UI.auto=null; render(); return; }
+  if(t.id==='resetAssign'){ resetDialog(); return; }
   if(t.id==='applyAuto'){ const a=UI.auto.assign; const rows=active().filter(s=>s.new_cls!==a[s.id]).map(s=>({id:s.id,new_cls:a[s.id]})); UI.auto=null; if(rows.length) patch(rows, `자동 배정 적용 (${rows.length}명)`); UI.tab='class'; UI.cview='board'; render(); toast('자동 배정을 적용했어요'); return; }
   if(t.id==='backup'){ download(`반배정_백업_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(S,null,1), 'application/json'); return; }
   if(t.id==='csv'){ const rows=[['3학년 반','번호','이름','성별','종합평가','특이사항','전학예정','4학년 반']].concat(active().map(s=>[s.cls,s.num,s.name,s.gender||'',s.score||'',etcText(s),s.transfer?'O':'',s.new_cls||''])); download('반배정_결과.csv','\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv'); return; }
