@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>매안초 4학년 반배정</title>
+<title>매안초 반배정</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -229,13 +229,16 @@ table.ct td.c{text-align:center}
 <script>
 'use strict';
 /* ====== 서버 설정 (공개해도 되는 키입니다. 데이터는 학년 비밀번호로 보호됩니다) ====== */
+/* ====== 앱 설정: 학년별로 이 부분만 다릅니다 ====== */
+const APP = 'ma3';            // DB 함수·표 이름 앞부분 (ma3_*), 브라우저 저장 이름
+const APP_DEFAULTS = { prevGrade: 3, grade: 4, teachers: {1:'조하나',2:'김진중',3:'황그림',4:'이석민',5:'정서준',6:'허수련'} };
 const SB_URL = 'https://mnskvubbnenjuiffepdc.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1uc2t2dWJibmVuanVpZmZlcGRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NTc0MzgsImV4cCI6MjEwNDUzMzQzOH0.hqjKREHhSve_Lf-rBHKRe-nhdxP-dU6r5Fg4c7Blh_o';
 
 const LETTERS = ['A','B','C','D','E','F','G','H'];
 const DEF = {
-  year: 2027, grade: 4, prevGrade: 3, date: '2027. 1. 2.', school: '매안초등학교', classCount: 7,
-  teachers: {1:'조하나',2:'김진중',3:'황그림',4:'이석민',5:'정서준',6:'허수련'},
+  year: 2027, grade: APP_DEFAULTS.grade, prevGrade: APP_DEFAULTS.prevGrade, date: '2027. 1. 2.', school: '매안초등학교', classCount: 7,
+  teachers: APP_DEFAULTS.teachers,
   writerOf: {A:1,B:2,C:3,D:4,E:5,F:6,G:1,H:1},
   numFmt: 'full', etcNotes: true,
   presets: ['주의산만','정서행동','급한 성격','교우관계 주의','학습 지원 필요','가림치료(시력)','쌍둥이','특수교육대상','건강 주의']
@@ -243,9 +246,9 @@ const DEF = {
 const SCORE_LBL = {5:'상',4:'중상',3:'중',2:'중하',1:'하'};
 const COMPOUND = ['남궁','황보','제갈','선우','독고','사공','서문','동방','어금','망절','장곡'];
 
-let MODE = localStorage.getItem('ma3-mode') || '';
-let CODE = localStorage.getItem('ma3-code') || '';
-let WHO  = localStorage.getItem('ma3-who') || '';
+let MODE = localStorage.getItem(APP+'-mode') || '';
+let CODE = localStorage.getItem(APP+'-code') || '';
+let WHO  = localStorage.getItem(APP+'-who') || '';
 let S = {rev:0, students:[], conflicts:[], settings:{}, log:[]};
 const UI = {tab:'roster', fcls:'all', q:'', view:'all', sel:new Set(), cview:'board', outTab:'form', outCls:'A', cf:{}, promCls:1, pending:false, auto:null,
   crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:true,transfer:true,together:true}, autoMode:'all'};
@@ -287,14 +290,15 @@ function problems(){
 
 /* ====== 백엔드 (원격 Supabase / 로컬 체험) ====== */
 async function rpcRemote(fn, args){
+  fn = fn.replace(/^ma3_/, APP+'_');
   const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {method:'POST', headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'}, body:JSON.stringify(args)});
   const t = await r.text(); let j; try{ j=JSON.parse(t); }catch(e){ j=t; }
   if(!r.ok){ const e=new Error((j&&j.message)||t); e.code=j&&j.code; throw e; }
   return j;
 }
 const LDB = {
-  db(){ try{ return JSON.parse(localStorage.getItem('ma3-local-db')) || {rev:0,students:[],conflicts:[],settings:{},log:[]}; }catch(e){ return {rev:0,students:[],conflicts:[],settings:{},log:[]}; } },
-  save(d){ localStorage.setItem('ma3-local-db', JSON.stringify(d)); },
+  db(){ try{ return JSON.parse(localStorage.getItem(APP+'-local-db')) || {rev:0,students:[],conflicts:[],settings:{},log:[]}; }catch(e){ return {rev:0,students:[],conflicts:[],settings:{},log:[]}; } },
+  save(d){ localStorage.setItem(APP+'-local-db', JSON.stringify(d)); },
   bump(d,msg){ d.rev++; if(msg) d.log.unshift({id:d.rev,at:new Date().toISOString(),who:WHO,msg}); d.log=d.log.slice(0,60); this.save(d); return d.rev; },
   ma3_load(){ const d=this.db(); const st={}; for(const k in d.settings){ const v=d.settings[k]; st[k]= k.startsWith('file:')&&v ? {...v,b64:undefined} : v; } return {...d,settings:st}; },
   ma3_rev(){ return this.db().rev; },
@@ -378,8 +382,8 @@ function render(){
 function loginHTML(){
   const t=DEF.teachers;
   return `<div class="login">
-    <h1>매안초 4학년 반배정</h1>
-    <p class="help">3학년 선생님들이 함께 쓰는 반배정 도구입니다. 학년 비밀번호를 입력해 주세요.</p>
+    <h1>매안초 ${cfg().grade}학년 반배정</h1>
+    <p class="help">${cfg().prevGrade}학년 선생님들이 함께 쓰는 반배정 도구입니다. 학년 비밀번호를 입력해 주세요.</p>
     <label>학년 비밀번호</label>
     <input class="inp" id="lgCode" type="password" autocomplete="current-password" value="${esc(CODE)}">
     <label>선생님 이름 <span style="font-weight:400;color:var(--sub)">(누가 고쳤는지 기록돼요)</span></label>
@@ -394,7 +398,7 @@ async function doLogin(local){
   const sel=$('#lgWho').value; WHO = sel==='__' ? ($('#lgWho2').value.trim()||'선생님') : sel;
   if(local){ MODE='local'; CODE=''; }
   else { MODE='remote'; CODE=$('#lgCode').value.trim(); if(!CODE){ $('#lgErr').textContent='비밀번호를 입력해 주세요.'; MODE=''; return; } }
-  try{ await reload(); localStorage.setItem('ma3-mode',MODE); localStorage.setItem('ma3-code',CODE); localStorage.setItem('ma3-who',WHO); render(); }
+  try{ await reload(); localStorage.setItem(APP+'-mode',MODE); localStorage.setItem(APP+'-code',CODE); localStorage.setItem(APP+'-who',WHO); render(); }
   catch(e){ MODE=''; $('#lgErr').textContent=errMsg(e); }
 }
 
@@ -442,7 +446,7 @@ function rosterHTML(){
       <span class="legend">종합평가: 5 상 · 4 중상 · 3 중 · 2 중하 · 1 하</span>
     </div>
     <div class="tbl-wrap"><table class="grid">
-      <thead><tr><th><input type="checkbox" id="selAll" ${allSel?'checked':''}></th><th>3학년</th><th>이름</th><th>성별</th><th>종합평가</th><th>★</th><th>특이사항</th><th>전학예정</th><th>분리</th><th>4학년 반</th><th>고정</th><th></th></tr></thead>
+      <thead><tr><th><input type="checkbox" id="selAll" ${allSel?'checked':''}></th><th>${cfg().prevGrade}학년</th><th>이름</th><th>성별</th><th>종합평가</th><th>★</th><th>특이사항</th><th>전학예정</th><th>분리</th><th>${cfg().grade}학년 반</th><th>고정</th><th></th></tr></thead>
       <tbody>${rows || `<tr><td colspan="12" style="padding:30px;text-align:center;color:var(--sub)">${active().length?'조건에 맞는 학생이 없어요.':'아직 명단이 없어요. 설정 탭에서 명렬표를 불러와 주세요.'}</td></tr>`}</tbody>
     </table></div>
     ${bulkHTML()}
@@ -520,8 +524,8 @@ function confDialog(id){
     $('#modal').innerHTML=`<div class="modal-bg" data-close="1"><div class="modal">
       <button class="x" data-close="1">×</button>
       <h3><span class="${gCls(s)}">${esc(s.name)}</span> 학생과 같은 반이 되면 안 되는 학생</h3>
-      <p class="help">${s.cls}반 ${s.num}번 · 현재 4학년 ${s.new_cls||'미배정'}</p>
-      <div class="list" style="margin-bottom:12px">${cp.map(o=>`<div class="li"><span class="nm ${gCls(o)}">${esc(o.name)}</span><span style="color:var(--sub)">${o.cls}-${o.num} · 4학년 ${o.new_cls||'미배정'}</span>${o.new_cls&&o.new_cls===s.new_cls?'<span class="badge b-conf">같은 반!</span>':''}<span class="r"><button class="btn sm" data-cdel="${o.id}">해제</button></span></div>`).join('')||'<div class="li" style="color:var(--sub)">지정된 학생이 없어요.</div>'}</div>
+      <p class="help">${s.cls}반 ${s.num}번 · 현재 ${cfg().grade}학년 ${s.new_cls||'미배정'}</p>
+      <div class="list" style="margin-bottom:12px">${cp.map(o=>`<div class="li"><span class="nm ${gCls(o)}">${esc(o.name)}</span><span style="color:var(--sub)">${o.cls}-${o.num} · ${cfg().grade}학년 ${o.new_cls||'미배정'}</span>${o.new_cls&&o.new_cls===s.new_cls?'<span class="badge b-conf">같은 반!</span>':''}<span class="r"><button class="btn sm" data-cdel="${o.id}">해제</button></span></div>`).join('')||'<div class="li" style="color:var(--sub)">지정된 학생이 없어요.</div>'}</div>
       <input class="inp" id="cdQ" placeholder="이름으로 찾아서 추가" autocomplete="off" style="width:100%">
       <div class="list" id="cdList" style="margin-top:6px;display:none"></div>
     </div></div>`;
@@ -642,7 +646,7 @@ function previewStats(assign){
 }
 function statsTable(st){
   const pcs=prevClassList();
-  return `<table class="res-tbl"><thead><tr><th>4학년 반</th><th>인원</th><th>남</th><th>여</th><th>비고 학생</th><th>전학예정</th><th>평가 평균</th>${pcs.map(p=>`<th>3-${p}에서</th>`).join('')}</tr></thead>
+  return `<table class="res-tbl"><thead><tr><th>${cfg().grade}학년 반</th><th>인원</th><th>남</th><th>여</th><th>비고 학생</th><th>전학예정</th><th>평가 평균</th>${pcs.map(p=>`<th>${cfg().prevGrade}-${p}에서</th>`).join('')}</tr></thead>
   <tbody>${st.rows.map(r=>`<tr><td><b>${r.c}반</b></td><td><b>${r.total}</b></td><td class="boy">${r.m}</td><td class="girl">${r.f}</td><td>${r.noted}</td><td>${r.tr}</td><td>${r.avg?r.avg.toFixed(2):'-'}</td>${r.prev.map(v=>`<td style="color:var(--sub)">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
@@ -650,7 +654,7 @@ function statsTable(st){
 function autoHTML(){
   const A=active(); const noG=A.filter(s=>!s.gender).length, noS=A.filter(s=>!s.score).length; const locked=A.filter(s=>s.locked&&s.new_cls).length;
   const assigned=A.filter(s=>s.new_cls).length;
-  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev','3학년 반 고르게 섞기','지금 같은 반 친구들이 한 반에 몰리지 않게']];
+  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev',`${cfg().prevGrade}학년 반 고르게 섞기`,'지금 같은 반 친구들이 한 반에 몰리지 않게']];
   const r=UI.auto;
   return `<div class="card">
     <h2>자동 배정</h2>
@@ -758,7 +762,7 @@ function detailPanelHTML(c){
       <div class="card" style="padding:12px 14px">
         <div class="toolbar" style="margin-bottom:8px"><h3 style="margin:0">학생 명단 <span style="font-weight:400;color:var(--sub);font-size:12.5px">가나다순 · 전학 예정은 맨 뒤</span></h3><div class="spacer"></div>
           <label style="font-size:13px"><input type="checkbox" data-ponly="1" ${only?'checked':''}> 특이사항 있는 학생만</label></div>
-        <table class="ct"><thead><tr><th style="width:40px">번호</th><th>이름</th><th style="width:44px">성별</th><th style="width:62px">3학년</th><th style="width:44px">평가</th><th>특이사항</th><th style="width:96px"></th></tr></thead><tbody>
+        <table class="ct"><thead><tr><th style="width:40px">번호</th><th>이름</th><th style="width:44px">성별</th><th style="width:62px">${cfg().prevGrade}학년</th><th style="width:44px">평가</th><th>특이사항</th><th style="width:96px"></th></tr></thead><tbody>
         ${rows.map(({x,i})=>{ const tp=togPartners(x.id).map(byId).filter(Boolean); return `<tr class="${noted(x)||x.transfer?'noted':''}" style="${confSet.has(x.id)||dupBad.has(x.id)?'background:var(--badSoft)':''}">
           <td class="c">${i+1}</td><td class="nm ${gCls(x)}">${esc(x.name)}${x.locked?' 📌':''}</td><td class="c">${x.gender||'?'}</td><td class="c mono">${x.cls}-${x.num}</td><td class="c">${x.score||'-'}</td>
           <td>${x.star?`<b style="color:#d97706">${'★'.repeat(x.star)}</b> `:''}${esc(x.note||'')}${x.transfer?' <span class="badge b-tr">전학 예정</span>':''}${confSet.has(x.id)?' <span class="badge b-conf">분리 위반</span>':''}${dupBad.has(x.id)?` <span class="badge b-dupbad">같은 반 동명</span>`:''}${tp.length?` <span class="badge b-tog" title="${esc(tp.map(o=>o.name).join(', '))}">묶음</span>`:''}</td>
@@ -771,7 +775,7 @@ function classDetailHTML(c, dupIds, confSet){
   const st=classStats(c); const L=sortForClass(st.list);
   return `<div class="card"><h2>${cfg().grade}학년 ${c}반 명단</h2>
     <div class="sumrow"><span class="sum">합계<b>${st.total}</b></span><span class="sum boy">남<b>${st.m}</b></span><span class="sum girl">여<b>${st.f}</b></span><span class="sum">비고 표시 학생<b>${st.noted}</b></span><span class="sum">★★<b>${st.star2}</b></span><span class="sum">전학 예정<b>${st.tr}</b></span><span class="sum">평가 평균<b>${st.avg?st.avg.toFixed(2):'-'}</b></span></div>
-    <table class="ct"><thead><tr><th style="width:44px">번호</th><th>이름</th><th>성별</th><th>3학년 반번호</th><th>평가</th><th>특이사항</th><th>확인</th><th></th></tr></thead><tbody>
+    <table class="ct"><thead><tr><th style="width:44px">번호</th><th>이름</th><th>성별</th><th>${cfg().prevGrade}학년 반번호</th><th>평가</th><th>특이사항</th><th>확인</th><th></th></tr></thead><tbody>
     ${L.map((s,k)=>{ const dl=dupIds.get(s.id); const dupSame=dl&&dl.some(o=>o.id!==s.id&&o.new_cls===c); return `<tr style="${confSet.has(s.id)||dupSame?'background:var(--badSoft)':''}">
       <td class="c">${k+1}</td><td class="nm ${gCls(s)}">${esc(s.name)}</td><td class="c">${s.gender||'?'}</td><td class="c mono">${prevNo(s,true)}</td><td class="c">${s.score||'-'}</td>
       <td>${esc(etcText(s))}${s.transfer?' <span class="badge b-tr">전학 예정</span>':''}</td>
@@ -783,7 +787,7 @@ function dupHTML(){
   const G=dupGroups();
   return `<div class="card"><h2>동명이인 확인 (성을 뺀 이름이 같은 학생)</h2>
     <p class="help">예: 김수진·박수진은 이름이 모두 '수진'이라 되도록 다른 반으로 배정합니다. 같은 반이면 빨간색으로 표시돼요.</p>
-    <table class="ct"><thead><tr><th>이름</th><th>학생 (3학년 반-번호 → 4학년 반)</th><th>상태</th></tr></thead><tbody>
+    <table class="ct"><thead><tr><th>이름</th><th>학생 (${cfg().prevGrade}학년 반-번호 → ${cfg().grade}학년 반)</th><th>상태</th></tr></thead><tbody>
     ${G.map(([g,l])=>{ const by={}; l.forEach(s=>{ if(s.new_cls) by[s.new_cls]=(by[s.new_cls]||0)+1; }); const bad=Object.values(by).some(v=>v>1);
       return `<tr style="${bad?'background:var(--badSoft)':''}"><td><b>${esc(g)}</b></td><td>${l.map(s=>`<span class="nm ${gCls(s)}">${esc(s.name)}</span> <span style="color:var(--sub)">${s.cls}-${s.num} →</span> <b>${s.new_cls||'미배정'}</b> <button class="btn sm" data-swapfor="${s.id}">교환</button>`).join(' &nbsp;·&nbsp; ')}</td><td>${bad?'<b style="color:var(--bad)">같은 반 있음</b>':'<span style="color:var(--ok)">✓</span>'}</td></tr>`; }).join('')||'<tr><td colspan="3" style="text-align:center;color:var(--sub);padding:20px">이름이 같은 학생이 없어요.</td></tr>'}
     </tbody></table></div>`;
@@ -817,7 +821,7 @@ function resetDialog(){
   $('#modal').innerHTML=`<div class="modal-bg" data-close="1"><div class="modal" style="max-width:520px">
     <button class="x" data-close="1">×</button>
     <h3>반 배정 초기화</h3>
-    <p class="help">모든 선생님 화면에서 4학년 반 배정이 지워지고 <b>미배정</b>으로 돌아갑니다. 성별·평가·특이사항·분리/묶음 지정은 그대로 남아요.</p>
+    <p class="help">모든 선생님 화면에서 ${cfg().grade}학년 반 배정이 지워지고 <b>미배정</b>으로 돌아갑니다. 성별·평가·특이사항·분리/묶음 지정은 그대로 남아요.</p>
     <div class="sumrow"><span class="sum">배정된 학생<b>${asg.length}</b></span><span class="sum">📌 고정<b>${lk.length}</b></span></div>
     <div style="display:grid;gap:8px;margin-top:6px">
       <button class="btn big" data-reset="keep" ${keep?'':'disabled'}>고정(📌) 학생은 그대로 두고 초기화 <span style="color:var(--sub);font-weight:500">(${keep}명 해제)</span></button>
@@ -906,12 +910,12 @@ function outHTML(){
       <li><b>재적 칸 복사</b> → '2027학년도 재적' 줄의 <b>남</b> 칸에 커서를 두고 같은 방법으로 붙여 넣기. (남·여·계·비고 4칸)</li>
       <li>그래도 빈칸으로 들어가면 <b>📥 엑셀로 받기</b>로 파일을 열어 해당 범위를 복사해 붙여 넣으세요. (반별 시트)</li></ol></div>
     <div class="copybar no-print"><button class="btn pri big" data-copy="form">📋 명단 표 복사 (${d.rows.length}줄 × 5칸)</button><button class="btn big" data-copy="enroll">📋 재적 칸 복사 (남·여·계·비고)</button><button class="btn" data-xlsx="form" title="A~G반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button>
-      <span style="color:var(--sub);font-size:12.5px">${L}반 작성자: 3학년 ${d.writer.cls}반 ${esc(d.writer.name)}</span></div>
+      <span style="color:var(--sub);font-size:12.5px">${L}반 작성자: ${cfg().prevGrade}학년 ${d.writer.cls}반 ${esc(d.writer.name)}</span></div>
     ${formPaper(L,d)}`;
   }
   const pcs=prevClassList(); if(!pcs.includes(+UI.promCls)) UI.promCls=pcs[0]||1;
   const d=promData(UI.promCls);
-  return head+hw+`<div class="toolbar no-print" style="justify-content:center"><div class="pill">${pcs.map(x=>`<button data-pcls="${x}" class="${+UI.promCls===x?'on':''}">3학년 ${x}반</button>`).join('')}</div></div>
+  return head+hw+`<div class="toolbar no-print" style="justify-content:center"><div class="pill">${pcs.map(x=>`<button data-pcls="${x}" class="${+UI.promCls===x?'on':''}">${cfg().prevGrade}학년 ${x}반</button>`).join('')}</div></div>
     ${d.U.length?`<div class="howto" style="background:var(--warnSoft);color:#7a4306">성별이 입력되지 않은 학생이 있어 표에서 빠졌어요: ${d.U.map(s=>esc(s.name)).join(', ')}</div>`:''}
     <div class="howto"><b>표 복사로 붙여 넣는 법</b> (한글 파일로 받기가 어려울 때)<ol><li><b>자료표 복사</b> → 한글 양식의 <b>순 1</b> 칸에 커서를 두고 <b>Ctrl+V</b> → <b>내용만 덮어쓰기</b>. (${d.rows.length}줄 × 7칸)</li><li>순 번호 칸까지 함께 들어가므로 양식의 첫 칸부터 붙여 넣으면 됩니다.</li><li>그래도 빈칸으로 들어가면 <b>📥 엑셀로 받기</b>로 파일을 열어 해당 범위를 복사해 붙여 넣으세요. (반별 시트)</li></ol></div>
     <div class="copybar no-print"><button class="btn pri big" data-copy="prom">📋 자료표 복사 (${d.rows.length}줄 × 7칸)</button><button class="btn" data-xlsx="prom" title="1~6반 모두 한 파일(반별 시트)">📥 엑셀로 받기</button><button class="btn" onclick="window.print()">🖨 인쇄</button><span style="color:var(--sub);font-size:12.5px">남 ${d.M.length}명 · 여 ${d.F.length}명</span></div>
@@ -951,10 +955,10 @@ function setHTML(){
       <label>편성표 반번호</label><select class="inp" data-cfg="numFmt" style="width:240px"><option value="full" ${c.numFmt==='full'?'selected':''}>학년 포함 4자리 (예: 3201)</option><option value="short" ${c.numFmt==='short'?'selected':''}>반·번호 3자리 (예: 201)</option></select>
       <label>편성표 기타 칸</label><label style="font-weight:400;color:var(--ink)"><input type="checkbox" data-cfg="etcNotes" ${c.etcNotes?'checked':''}> 특이사항(★ 포함)을 기타 칸에 넣기</label>
     </div>
-    <h3 style="margin-top:18px">3학년 담임 선생님</h3>
+    <h3 style="margin-top:18px">${cfg().prevGrade}학년 담임 선생님</h3>
     <div class="kv">${prevClassList().concat(Object.keys(c.teachers).map(Number)).filter((v,i,a)=>a.indexOf(v)===i).sort((a,b)=>a-b).map(k=>`<label>${k}반</label><input class="inp" data-teacher="${k}" value="${esc(c.teachers[k]||'')}" style="width:140px">`).join('')}</div>
     <h3 style="margin-top:18px">편성표 작성자 (새 반별)</h3>
-    <div class="kv">${classes().map(L=>`<label>${c.grade}학년 ${L}반</label><select class="inp" data-writer="${L}" style="width:200px">${prevClassList().map(k=>`<option value="${k}" ${+c.writerOf[L]===k?'selected':''}>3학년 ${k}반 ${esc(c.teachers[k]||'')}</option>`).join('')}</select>`).join('')}</div>
+    <div class="kv">${classes().map(L=>`<label>${c.grade}학년 ${L}반</label><select class="inp" data-writer="${L}" style="width:200px">${prevClassList().map(k=>`<option value="${k}" ${+c.writerOf[L]===k?'selected':''}>${cfg().prevGrade}학년 ${k}반 ${esc(c.teachers[k]||'')}</option>`).join('')}</select>`).join('')}</div>
     <h3 style="margin-top:18px">자주 쓰는 특이사항</h3>
     <input class="inp" id="presets" value="${esc(c.presets.join(', '))}" style="width:100%"><p class="help" style="margin-top:4px">쉼표로 구분. 명단의 '＋ 눌러서 선택' 버튼에 나타납니다.</p>
   </div>
@@ -1131,7 +1135,7 @@ async function hwpxProcess(buf, doFill){
         if(!pcs.includes(pc)){ rep.warn.push(`진급처리 자료표 (${pc||'?'}반)는 명단에 없는 반이라 건너뜀`); }
         else { rep.prom.push(pc);
           if(doFill){ const d=promData(pc);
-            if(d.rows.length>gp.rows.length) rep.warn.push(`3학년 ${pc}반: 양식 줄(${gp.rows.length})보다 학생 줄이 많아요`);
+            if(d.rows.length>gp.rows.length) rep.warn.push(`${cfg().prevGrade}학년 ${pc}반: 양식 줄(${gp.rows.length})보다 학생 줄이 많아요`);
             gp.rows.forEach((r,k)=>{ const vals=d.rows[k]||[]; gp.cols.forEach((c,j)=>{ const cell=m.at(r,c); if(!cell) return; const v=vals[j]||''; HW.setText(cell.tc, v, ((j===3||j===6)&&v.includes('전학'))?red:null); }); });
             changed=true; } } }
     }
@@ -1147,7 +1151,7 @@ async function hwpxProcess(buf, doFill){
   return {rep, blob};
 }
 function repText(rep){
-  const parts=[]; if(rep.summary) parts.push('반편성 일람표'); if(rep.form.length) parts.push('학급 편성표 '+rep.form.join('·')+'반'); if(rep.enroll.length) parts.push('재적 칸 '+rep.enroll.length+'개'); if(rep.prom.length) parts.push('진급처리 자료표 3학년 '+rep.prom.join('·')+'반');
+  const parts=[]; if(rep.summary) parts.push('반편성 일람표'); if(rep.form.length) parts.push('학급 편성표 '+rep.form.join('·')+'반'); if(rep.enroll.length) parts.push('재적 칸 '+rep.enroll.length+'개'); if(rep.prom.length) parts.push(`진급처리 자료표 ${cfg().prevGrade}학년 `+rep.prom.join('·')+'반');
   return parts.join(', ')||'채울 표를 찾지 못했어요';
 }
 function hwpxFiles(){ return Object.keys(S.settings||{}).filter(k=>k.startsWith('file:')&&S.settings[k]).map(k=>({key:k,...S.settings[k]})).sort((a,b)=>String(a.at).localeCompare(String(b.at))); }
@@ -1212,7 +1216,7 @@ function pickList(inp){
   const q=inp.value.trim(); const box=$('#'+inp.id+'List'); if(!box) return;
   const other = UI.cf[PAIR[inp.dataset.slot]];
   const L=q? active().filter(st=>st.name.includes(q)&&st.id!==other).sort((a,b)=>ko(a.name,b.name)).slice(0,12):[];
-  box.innerHTML=L.map(st=>`<div class="pk-item" data-pick="${st.id}" data-slot="${inp.dataset.slot}"><span class="${gCls(st)}" style="font-weight:600">${esc(st.name)}</span><small>3학년 ${st.cls}반 ${st.num}번${st.new_cls?' · 4학년 '+st.new_cls+'반':''}</small></div>`).join('')
+  box.innerHTML=L.map(st=>`<div class="pk-item" data-pick="${st.id}" data-slot="${inp.dataset.slot}"><span class="${gCls(st)}" style="font-weight:600">${esc(st.name)}</span><small>${cfg().prevGrade}학년 ${st.cls}반 ${st.num}번${st.new_cls?' · '+cfg().grade+'학년 '+st.new_cls+'반':''}</small></div>`).join('')
     || (q?'<div class="pk-item" style="color:var(--sub);cursor:default">찾는 학생이 없어요</div>':'');
 }
 function pickStudent(slot, id){
@@ -1224,7 +1228,7 @@ function pickStudent(slot, id){
 }
 
 function logout(){
-  localStorage.removeItem('ma3-mode'); localStorage.removeItem('ma3-code');
+  localStorage.removeItem(APP+'-mode'); localStorage.removeItem(APP+'-code');
   MODE=''; CODE=''; S={rev:0,students:[],conflicts:[],settings:{},log:[]};
   UI.sel.clear(); UI.auto=null; UI.detail=null; UI.cf={}; UI.tab='roster';
   closeTags(); $('#modal').innerHTML=''; $('#modal').onclick=null; $('#panel').innerHTML='';
@@ -1309,8 +1313,8 @@ document.addEventListener('click', async e=>{
   if(t.id==='resetAssign'){ resetDialog(); return; }
   if(t.id==='applyAuto'){ const a=UI.auto.assign; const rows=active().filter(s=>s.new_cls!==a[s.id]).map(s=>({id:s.id,new_cls:a[s.id]})); UI.auto=null; if(rows.length) patch(rows, `자동 배정 적용 (${rows.length}명)`); UI.tab='class'; UI.cview='board'; render(); toast('자동 배정을 적용했어요'); return; }
   if(t.id==='backup'){ download(`반배정_백업_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(S,null,1), 'application/json'); return; }
-  if(t.id==='csv'){ const rows=[['3학년 반','번호','이름','성별','종합평가','특이사항','전학예정','4학년 반']].concat(active().map(s=>[s.cls,s.num,s.name,s.gender||'',s.score||'',etcText(s),s.transfer?'O':'',s.new_cls||''])); download('반배정_결과.csv','\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv'); return; }
-  if(t.id==='chpass'){ const nv=prompt('새 학년 비밀번호 (6자 이상). 바꾸면 다른 선생님들도 새 비밀번호로 다시 들어와야 해요.'); if(!nv) return; if(nv.length<6){ toast('6자 이상으로 정해 주세요.','err'); return; } await write('ma3_set_pass',{p_new:nv}); CODE=nv; localStorage.setItem('ma3-code',nv); toast('비밀번호를 바꿨어요'); return; }
+  if(t.id==='csv'){ const rows=[[`${cfg().prevGrade}학년 반`,'번호','이름','성별','종합평가','특이사항','전학예정',`${cfg().grade}학년 반`]].concat(active().map(s=>[s.cls,s.num,s.name,s.gender||'',s.score||'',etcText(s),s.transfer?'O':'',s.new_cls||''])); download('반배정_결과.csv','\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv'); return; }
+  if(t.id==='chpass'){ const nv=prompt('새 학년 비밀번호 (6자 이상). 바꾸면 다른 선생님들도 새 비밀번호로 다시 들어와야 해요.'); if(!nv) return; if(nv.length<6){ toast('6자 이상으로 정해 주세요.','err'); return; } await write('ma3_set_pass',{p_new:nv}); CODE=nv; localStorage.setItem(APP+'-code',nv); toast('비밀번호를 바꿨어요'); return; }
   if(t.id==='logout'||d.logout){ if(!confirm('로그아웃할까요? 다시 들어오려면 학년 비밀번호가 필요해요.')) return; logout(); return; }
   if(t.id==='pasteGo'){ const rows=$('#paste').value.split(/\r?\n/).map(l=>l.split('\t')); importRows(parseRows(rows)); return; }
 });
@@ -1366,8 +1370,9 @@ document.addEventListener('dragleave', e=>{ const c=e.target.closest&&e.target.c
 document.addEventListener('drop', e=>{ const c=e.target.closest&&e.target.closest('[data-col]'); if(!c) return; e.preventDefault(); c.classList.remove('drop'); const id=e.dataTransfer.getData('text/plain'); const s=byId(id); const to=c.dataset.col||null; if(s && s.new_cls!==to){ patch([{id, new_cls:to}], `${s.name} → ${to||'미배정'}`); } });
 
 /* ====== 시작 ====== */
+document.title = `매안초 ${DEF.grade}학년 반배정`;
 (async ()=>{
-  if(MODE){ try{ await reload(); }catch(e){ toast(errMsg(e),'err'); if(String(e.message).includes('BAD_CODE')){ MODE=''; localStorage.removeItem('ma3-mode'); } } }
+  if(MODE){ try{ await reload(); }catch(e){ toast(errMsg(e),'err'); if(String(e.message).includes('BAD_CODE')){ MODE=''; localStorage.removeItem(APP+'-mode'); } } }
   render();
 })();
 </script>
