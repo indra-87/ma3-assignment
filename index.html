@@ -251,7 +251,7 @@ let CODE = localStorage.getItem(APP+'-code') || '';
 let WHO  = localStorage.getItem(APP+'-who') || '';
 let S = {rev:0, students:[], conflicts:[], settings:{}, log:[]};
 const UI = {tab:'roster', fcls:'all', q:'', view:'all', sel:new Set(), cview:'board', outTab:'form', outCls:'A', cf:{}, promCls:1, pending:false, auto:null,
-  crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:true,transfer:true,together:true}, autoMode:'all'};
+  crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:true,transfer:true,together:true,sped:true}, autoMode:'all'};
 
 /* ====== 유틸 ====== */
 const $ = s => document.querySelector(s);
@@ -265,6 +265,7 @@ function active(){ return S.students.filter(s=>!s.deleted); }
 function byId(id){ return S.students.find(s=>s.id===id); }
 function givenName(name){ name=(name||'').trim(); if(name.length>=4 && COMPOUND.includes(name.slice(0,2))) return name.slice(2); return name.length>=2 ? name.slice(1) : name; }
 function prevNo(s, full){ const c=cfg(); return (full||c.numFmt==='full' ? String(c.prevGrade) : '') + s.cls + pad2(s.num); }
+function isSped(s){ return /특수/.test(s.note||''); }
 function noted(s){ return (s.star>0) || !!(s.note||'').trim(); }
 function etcText(s){ const parts=[]; const st=s.star>0?'★'.repeat(s.star):''; const nt=(s.note||'').trim(); if(st||nt) parts.push((st+' '+nt).trim()); return parts.join(''); }
 function gCls(s){ return s.gender==='남'?'boy':s.gender==='여'?'girl':''; }
@@ -281,7 +282,8 @@ function classStats(letter){
   return {list:L,total:L.length,m,f,noted:L.filter(noted).length,tr:L.filter(s=>s.transfer).length,trM:L.filter(s=>s.transfer&&s.gender==='남').length,trF:L.filter(s=>s.transfer&&s.gender==='여').length,avg,star2:L.filter(s=>s.star>=2).length};
 }
 function problems(){
-  const out={conf:[],dup:[],tog:[]};
+  const out={conf:[],dup:[],tog:[],sped:[]};
+  { const by={}; active().filter(s=>isSped(s)&&s.new_cls).forEach(s=>(by[s.new_cls]=by[s.new_cls]||[]).push(s)); for(const k in by) if(by[k].length>1) out.sped.push({cls:k,list:by[k]}); }
   for(const c of togList()){ const a=byId(c.a), b=byId(c.b); if(a&&b&&!a.deleted&&!b.deleted&&a.new_cls&&b.new_cls&&a.new_cls!==b.new_cls) out.tog.push({a,b,memo:c.memo}); }
   for(const c of sepList()){ const a=byId(c.a), b=byId(c.b); if(a&&b&&!a.deleted&&!b.deleted&&a.new_cls&&a.new_cls===b.new_cls) out.conf.push({a,b,cls:a.new_cls,memo:c.memo}); }
   for(const [g,list] of dupGroups()){ const by={}; list.forEach(s=>{ if(s.new_cls){ (by[s.new_cls]=by[s.new_cls]||[]).push(s);} }); for(const k in by) if(by[k].length>1) out.dup.push({g,cls:k,list:by[k]}); }
@@ -364,6 +366,7 @@ function render(){
         ${noS?`<span class="stat">평가 미입력 <b>${noS}</b></span>`:''}
         ${P.conf.length?`<span class="stat alert">분리 위반 <b>${P.conf.length}</b></span>`:''}
         ${P.tog.length?`<span class="stat alert">묶음 위반 <b>${P.tog.length}</b></span>`:''}
+        ${P.sped.length?`<span class="stat alert">특수교육대상 같은 반 <b>${P.sped.length}</b></span>`:''}
         ${P.dup.length?`<span class="stat alert">같은 반 동명 <b>${P.dup.length}</b></span>`:''}
       </div>
       <div class="spacer"></div>
@@ -551,9 +554,10 @@ function setConflict(a,b,on,memo,kind){
 function makeEngine(opts){
   const C=classes(), K=C.length, A=active(), n=A.length;
   const crit=opts.crit||UI.crit;
-  const W={size:60, gender:crit.gender?30:0, noted:crit.noted?22:0, star2:crit.noted?10:0, score:crit.score?18:0, prev:crit.prev?6:0, trans:crit.transfer?18:0, conflict:crit.conflict?5000:0, dup:crit.dup?900:0, tog:crit.together===false?0:5000};
+  const W={size:60, gender:crit.gender?30:0, noted:crit.noted?22:0, star2:crit.noted?10:0, score:crit.score?18:0, prev:crit.prev?6:0, trans:crit.transfer?18:0, conflict:crit.conflict?5000:0, dup:crit.dup?900:0, tog:crit.together===false?0:5000, sped:crit.sped===false?0:5000};
   const idx=new Map(A.map((s,i)=>[s.id,i]));
   const pcs=prevClassList(); const P=pcs.length; const pIdx=new Map(pcs.map((c,i)=>[c,i]));
+  const spd=new Int8Array(n); A.forEach((s,i)=>{ spd[i]=isSped(s)?1:0; });
   const g=new Int8Array(n), sc=new Float64Array(n), nt=new Int8Array(n), s2=new Int8Array(n), tr=new Int8Array(n), pv=new Int8Array(n), gid=new Int32Array(n);
   const gmap=new Map(); const scored=A.filter(s=>s.score); const mean=scored.length?scored.reduce((a,s)=>a+s.score,0)/scored.length:3;
   A.forEach((s,i)=>{ g[i]=s.gender==='남'?1:s.gender==='여'?2:0; sc[i]=s.score||mean; nt[i]=noted(s)?1:0; s2[i]=s.star>=2?1:0; tr[i]=s.transfer?1:0; pv[i]=pIdx.get(s.cls); const gn=givenName(s.name); if(!gmap.has(gn)) gmap.set(gn,gmap.size); gid[i]=gmap.get(gn); });
@@ -568,10 +572,12 @@ function makeEngine(opts){
   // 집계
   const size=new Float64Array(K), mm=new Float64Array(K), ff=new Float64Array(K), nn=new Float64Array(K), ss2=new Float64Array(K), tt=new Float64Array(K), sum=new Float64Array(K);
   const pc=new Float64Array(K*P), gc=new Int32Array(K*G);
-  function add(i,k,d){ size[k]+=d; if(g[i]===1)mm[k]+=d; else if(g[i]===2)ff[k]+=d; nn[k]+=d*nt[i]; ss2[k]+=d*s2[i]; tt[k]+=d*tr[i]; sum[k]+=d*sc[i]; pc[k*P+pv[i]]+=d; gc[k*G+gid[i]]+=d; }
+  function add(i,k,d){ spc[k]+=d*spd[i]; size[k]+=d; if(g[i]===1)mm[k]+=d; else if(g[i]===2)ff[k]+=d; nn[k]+=d*nt[i]; ss2[k]+=d*s2[i]; tt[k]+=d*tr[i]; sum[k]+=d*sc[i]; pc[k*P+pv[i]]+=d; gc[k*G+gid[i]]+=d; }
+  const spc=new Float64Array(K);
   for(let i=0;i<n;i++) if(cls[i]>=0) add(i,cls[i],1);
   function cc(k){ // 반 하나의 비용
     let c=W.size*(size[k]-tg.size)**2 + W.gender*((mm[k]-tg.m)**2+(ff[k]-tg.f)**2) + W.noted*(nn[k]-tg.nt)**2 + W.star2*(ss2[k]-tg.s2)**2 + W.trans*(tt[k]-tg.tr)**2;
+    if(W.sped && spc[k]>1) c+=W.sped*spc[k]*(spc[k]-1)/2;
     if(size[k]>0) c+= W.score*((sum[k]-size[k]*mean)**2)/size[k];
     if(W.prev) for(let p=0;p<P;p++){ c+=W.prev*(pc[k*P+p]-pCount[p]/K)**2; }
     return c;
@@ -639,10 +645,11 @@ function runAuto(){
 }
 function previewStats(assign){
   const C=classes(); const A=active(); const rows=C.map(c=>{ const L=A.filter(s=>assign[s.id]===c); const sc=L.filter(s=>s.score); return {c,total:L.length,m:L.filter(s=>s.gender==='남').length,f:L.filter(s=>s.gender==='여').length,noted:L.filter(noted).length,tr:L.filter(s=>s.transfer).length,avg:sc.length?sc.reduce((a,s)=>a+s.score,0)/sc.length:0,prev:prevClassList().map(p=>L.filter(s=>s.cls===p).length)}; });
+  let sped=0; { const by={}; active().filter(s=>isSped(s)&&assign[s.id]).forEach(s=>{ by[assign[s.id]]=(by[assign[s.id]]||0)+1; }); for(const k in by) if(by[k]>1) sped++; }
   let tog=0; for(const c of togList()){ const a=byId(c.a),b=byId(c.b); if(a&&b&&!a.deleted&&!b.deleted&&assign[a.id]&&assign[b.id]&&assign[a.id]!==assign[b.id]) tog++; }
   let conf=0; for(const c of sepList()){ const a=byId(c.a),b=byId(c.b); if(a&&b&&!a.deleted&&!b.deleted&&assign[a.id]&&assign[a.id]===assign[b.id]) conf++; }
   let dup=0; for(const [,l] of dupGroups()){ const by={}; l.forEach(s=>{const k=assign[s.id]; if(k) by[k]=(by[k]||0)+1;}); for(const k in by) if(by[k]>1) dup++; }
-  return {rows,conf,dup,tog};
+  return {rows,conf,dup,tog,sped};
 }
 function statsTable(st){
   const pcs=prevClassList();
@@ -654,7 +661,7 @@ function statsTable(st){
 function autoHTML(){
   const A=active(); const noG=A.filter(s=>!s.gender).length, noS=A.filter(s=>!s.score).length; const locked=A.filter(s=>s.locked&&s.new_cls).length;
   const assigned=A.filter(s=>s.new_cls).length;
-  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev',`${cfg().prevGrade}학년 반 고르게 섞기`,'지금 같은 반 친구들이 한 반에 몰리지 않게']];
+  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['sped','특수교육대상 나누기','특이사항에 \'특수교육대상\'이 있는 학생은 반드시 서로 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev',`${cfg().prevGrade}학년 반 고르게 섞기`,'지금 같은 반 친구들이 한 반에 몰리지 않게']];
   const r=UI.auto;
   return `<div class="card">
     <h2>자동 배정</h2>
@@ -663,7 +670,7 @@ function autoHTML(){
       <span class="sum">대상 학생<b>${A.length}</b></span><span class="sum">이미 배정<b>${assigned}</b></span><span class="sum">📌 고정<b>${locked}</b></span>
       <span class="sum" style="${noG?'border-color:#f3c77a;background:var(--warnSoft)':''}">성별 미입력<b>${noG}</b></span>
       <span class="sum" style="${noS?'border-color:#f3c77a;background:var(--warnSoft)':''}">평가 미입력<b>${noS}</b></span>
-      <span class="sum">분리 짝<b>${sepList().length}</b></span><span class="sum">묶음 짝<b>${togList().length}</b></span><span class="sum">동명 묶음<b>${dupGroups().length}</b></span>
+      <span class="sum">분리 짝<b>${sepList().length}</b></span><span class="sum">묶음 짝<b>${togList().length}</b></span><span class="sum">특수교육대상<b>${A.filter(isSped).length}</b></span><span class="sum">동명 묶음<b>${dupGroups().length}</b></span>
     </div>
     ${noG?`<div class="issue warn" style="margin-bottom:10px">성별이 입력되지 않은 학생이 ${noG}명 있어요. 남녀 비율이 맞지 않을 수 있으니 먼저 입력해 주세요.</div>`:''}
     <h3 style="margin-top:6px">기준</h3>
@@ -677,8 +684,8 @@ function autoHTML(){
     </div>
   </div>
   ${r?`<div class="card">
-    <h2>미리 보기 ${r.st.conf||r.st.dup||r.st.tog?'':'<span style="color:var(--ok);font-size:14px">✓ 분리·묶음·동명 규칙 모두 지킴</span>'}</h2>
-    <p class="help">분리 위반 <b style="color:${r.st.conf?'var(--bad)':'var(--ok)'}">${r.st.conf}건</b> · 묶음 위반 <b style="color:${r.st.tog?'var(--bad)':'var(--ok)'}">${r.st.tog}건</b> · 같은 반 동명 <b style="color:${r.st.dup?'var(--bad)':'var(--ok)'}">${r.st.dup}건</b> · 바뀌는 학생 <b>${r.changed}명</b></p>
+    <h2>미리 보기 ${r.st.conf||r.st.dup||r.st.tog||r.st.sped?'':'<span style="color:var(--ok);font-size:14px">✓ 분리·묶음·특수교육대상·동명 규칙 모두 지킴</span>'}</h2>
+    <p class="help">분리 위반 <b style="color:${r.st.conf?'var(--bad)':'var(--ok)'}">${r.st.conf}건</b> · 특수교육대상 같은 반 <b style="color:${r.st.sped?'var(--bad)':'var(--ok)'}">${r.st.sped}건</b> · 묶음 위반 <b style="color:${r.st.tog?'var(--bad)':'var(--ok)'}">${r.st.tog}건</b> · 같은 반 동명 <b style="color:${r.st.dup?'var(--bad)':'var(--ok)'}">${r.st.dup}건</b> · 바뀌는 학생 <b>${r.changed}명</b></p>
     ${statsTable(r.st)}
     <div class="toolbar" style="margin-top:14px"><button class="btn pri big" id="applyAuto">이 결과 적용하기</button><button class="btn big" id="runAuto2">다시 돌리기</button><button class="btn" id="cancelAuto">취소</button></div>
   </div>`:`<div class="card"><h3>현재 배정 현황</h3>${statsTable(previewStats(Object.fromEntries(active().map(s=>[s.id,s.new_cls]))))}</div>`}`;
@@ -686,7 +693,7 @@ function autoHTML(){
 
 /* ---- ④ 반별 ---- */
 function swapSuggestions(id, limit){
-  const E=makeEngine({crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:false,transfer:true,together:true}});
+  const E=makeEngine({crit:{gender:true,noted:true,score:true,dup:true,conflict:true,prev:false,transfer:true,together:true,sped:true}});
   const i=E.idx.get(id); if(i==null) return [];
   const ci=E.cls[i]; const out=[];
   E.A.forEach((t,j)=>{
@@ -710,10 +717,11 @@ function classHTML(){
   const unas=sortForClass(active().filter(s=>!s.new_cls));
   const issues=[
     ...P.conf.map(x=>`<div class="issue bad"><b>⚠ 분리 위반</b> ${x.cls}반에 <b>${esc(x.a.name)}</b> ↔ <b>${esc(x.b.name)}</b>${x.memo?' ('+esc(x.memo)+')':''} <button class="btn sm" data-swapfor="${x.a.id}">${esc(x.a.name)} 교환</button><button class="btn sm" data-swapfor="${x.b.id}">${esc(x.b.name)} 교환</button></div>`),
+    ...P.sped.map(x=>`<div class="issue bad"><b>⚠ 특수교육대상 학생이 같은 반</b> ${x.cls}반에 ${x.list.map(s=>'<b>'+esc(s.name)+'</b>').join(', ')} ${x.list.map(s=>`<button class="btn sm" data-swapfor="${s.id}">${esc(s.name)} 교환</button>`).join('')}</div>`),
     ...P.tog.map(x=>`<div class="issue bad"><b>⚠ 묶음 위반</b> <b>${esc(x.a.name)}</b>(${x.a.new_cls}반) + <b>${esc(x.b.name)}</b>(${x.b.new_cls}반)은 같은 반이어야 해요 <button class="btn sm" data-joinb="${x.b.id}" data-to="${x.a.new_cls}">${esc(x.b.name)} → ${x.a.new_cls}반</button><button class="btn sm" data-joinb="${x.a.id}" data-to="${x.b.new_cls}">${esc(x.a.name)} → ${x.b.new_cls}반</button></div>`),
     ...P.dup.map(x=>`<div class="issue warn"><b>같은 이름 '${esc(x.g)}'</b> ${x.cls}반에 ${x.list.map(s=>'<b>'+esc(s.name)+'</b>').join(', ')} ${x.list.map(s=>`<button class="btn sm" data-swapfor="${s.id}">${esc(s.name)} 교환</button>`).join('')}</div>`)
   ];
-  if(!issues.length && active().some(s=>s.new_cls)) issues.push(`<div class="issue ok">✓ 분리·묶음 학생·같은 이름 문제 없음</div>`);
+  if(!issues.length && active().some(s=>s.new_cls)) issues.push(`<div class="issue ok">✓ 분리·묶음·특수교육대상·같은 이름 문제 없음</div>`);
   const head=`<div class="toolbar"><div class="pill"><button data-cview="board" class="${UI.cview==='board'?'on':''}">전체 보드</button>${C.map(c=>`<button data-cview="${c}" class="${UI.cview===c?'on':''}">${c}반</button>`).join('')}<button data-cview="dup" class="${UI.cview==='dup'?'on':''}">동명이인 확인</button></div>
     <span class="help" style="margin:0">학생을 끌어서 다른 반에 놓으면 옮겨지고, 클릭하면 이동·교환 추천이 나옵니다.</span></div>`;
   if(UI.cview==='dup') return head+dupHTML();
@@ -1040,6 +1048,8 @@ const HW={
 };
 function trNote(list){ const m=list.filter(x=>x.transfer&&x.gender==='남').length, f=list.filter(x=>x.transfer&&x.gender==='여').length;
   const a=[]; if(m) a.push(`남 ${m}명`); if(f) a.push(`여 ${f}명`); return a.length ? a.join(', ')+((m&&f)?`, 총 ${m+f}명`:'')+' 전학 예정' : ''; }
+function spedNote(list){ const L=list.filter(isSped); return L.length ? `특수교육대상 ${L.length}명` : ''; }
+function summaryNote(list){ return [trNote(list), spedNote(list)].filter(Boolean).join(', '); }
 // 반편성 일람표: 행마다 [3학년 반 | 남 여 계] [4학년 반 | 남 여 계] [비고]
 function fillSummary(m, doFill){
   const hdr=m.cells.find(x=>x.text==='비고'); const noteCol=hdr?hdr.c:null;
@@ -1061,7 +1071,7 @@ function fillSummary(m, doFill){
     heads.forEach((h,j)=>{ const cell=m.at(h.r+1,h.c); if(cell) HW.setText(cell.tc, vals[j]); });
     if(isNew && noteCol!=null && !rowsDone.has(lb.r)){ rowsDone.add(lb.r);
       const nc=m.at(lb.r,noteCol); const nc2=m.at(lb.r+1,noteCol);
-      if(nc) HW.setText(nc.tc, list?trNote(list):''); if(nc2 && nc2.rs===1 && nc && nc.rs===1) HW.setText(nc2.tc,''); }
+      if(nc) HW.setText(nc.tc, list?summaryNote(list):''); if(nc2 && nc2.rs===1 && nc && nc.rs===1) HW.setText(nc2.tc,''); }
   }
   return true;
 }
