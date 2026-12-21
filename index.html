@@ -148,6 +148,8 @@ table.grid tr.tr-transfer td{background:#fff8f8}
 .dist .cur{background:var(--priSoft);font-weight:800;color:var(--pri)}
 .dist .hi{background:var(--badSoft);color:var(--bad);font-weight:800}
 .dist .z{color:#c3c8d1}
+.dist .hi1{background:var(--warnSoft);color:#7a4306;font-weight:800}
+.dist .who1{font-size:10.5px;font-weight:500}
 tr.noted td{background:#fffaf0}
 .col-h .t small{font-weight:600;color:var(--sub);font-size:12.5px;margin-left:4px}
 .col-h .m{font-size:12px;color:var(--sub);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
@@ -281,6 +283,10 @@ function classStats(letter){
   const sc=L.filter(s=>s.score); const avg=sc.length? sc.reduce((a,s)=>a+s.score,0)/sc.length : 0;
   return {list:L,total:L.length,m,f,noted:L.filter(noted).length,tr:L.filter(s=>s.transfer).length,trM:L.filter(s=>s.transfer&&s.gender==='남').length,trF:L.filter(s=>s.transfer&&s.gender==='여').length,avg,star2:L.filter(s=>s.star>=2).length};
 }
+// 새 반마다 이전 반(지금 학년 반) 출신이 몇 명인지
+function prevCounts(letter){ const m={}; prevClassList().forEach(p=>m[p]=0); active().filter(s=>s.new_cls===letter).forEach(s=>m[s.cls]=(m[s.cls]||0)+1); return m; }
+// 같은 이전 반 출신이 그 새 반에 자기 혼자인 학생
+function aloneStudents(letter){ const L=active().filter(s=>s.new_cls===letter); return L.filter(s=>L.filter(o=>o.cls===s.cls).length===1); }
 function problems(){
   const out={conf:[],dup:[],tog:[],sped:[]};
   { const by={}; active().filter(s=>isSped(s)&&s.new_cls).forEach(s=>(by[s.new_cls]=by[s.new_cls]||[]).push(s)); for(const k in by) if(by[k].length>1) out.sped.push({cls:k,list:by[k]}); }
@@ -554,7 +560,7 @@ function setConflict(a,b,on,memo,kind){
 function makeEngine(opts){
   const C=classes(), K=C.length, A=active(), n=A.length;
   const crit=opts.crit||UI.crit;
-  const W={size:60, gender:crit.gender?30:0, noted:crit.noted?22:0, star2:crit.noted?10:0, score:crit.score?18:0, prev:crit.prev?6:0, trans:crit.transfer?18:0, conflict:crit.conflict?5000:0, dup:crit.dup?900:0, tog:crit.together===false?0:5000, sped:crit.sped===false?0:5000};
+  const W={size:60, gender:crit.gender?30:0, noted:crit.noted?22:0, star2:crit.noted?10:0, score:crit.score?18:0, prev:crit.prev?6:0, alone:crit.prev?45:0, trans:crit.transfer?18:0, conflict:crit.conflict?5000:0, dup:crit.dup?900:0, tog:crit.together===false?0:5000, sped:crit.sped===false?0:5000};
   const idx=new Map(A.map((s,i)=>[s.id,i]));
   const pcs=prevClassList(); const P=pcs.length; const pIdx=new Map(pcs.map((c,i)=>[c,i]));
   const spd=new Int8Array(n); A.forEach((s,i)=>{ spd[i]=isSped(s)?1:0; });
@@ -579,7 +585,7 @@ function makeEngine(opts){
     let c=W.size*(size[k]-tg.size)**2 + W.gender*((mm[k]-tg.m)**2+(ff[k]-tg.f)**2) + W.noted*(nn[k]-tg.nt)**2 + W.star2*(ss2[k]-tg.s2)**2 + W.trans*(tt[k]-tg.tr)**2;
     if(W.sped && spc[k]>1) c+=W.sped*spc[k]*(spc[k]-1)/2;
     if(size[k]>0) c+= W.score*((sum[k]-size[k]*mean)**2)/size[k];
-    if(W.prev) for(let p=0;p<P;p++){ c+=W.prev*(pc[k*P+p]-pCount[p]/K)**2; }
+    if(W.prev) for(let p=0;p<P;p++){ const v=pc[k*P+p]; c+=W.prev*(v-pCount[p]/K)**2; if(v===1) c+=W.alone; }
     return c;
   }
   function pairCost(i,k){ if(k<0) return 0; let c=0; if(W.conflict) for(const j of adj[i]) if(cls[j]===k) c+=W.conflict; if(W.dup) c+=W.dup*(gc[k*G+gid[i]]-(cls[i]===k?1:0)); if(W.tog) for(const j of tadj[i]) if(cls[j]>=0&&cls[j]!==k) c+=W.tog; return c; }
@@ -654,14 +660,14 @@ function previewStats(assign){
 function statsTable(st){
   const pcs=prevClassList();
   return `<table class="res-tbl"><thead><tr><th>${cfg().grade}학년 반</th><th>인원</th><th>남</th><th>여</th><th>비고 학생</th><th>전학예정</th><th>평가 평균</th>${pcs.map(p=>`<th>${cfg().prevGrade}-${p}에서</th>`).join('')}</tr></thead>
-  <tbody>${st.rows.map(r=>`<tr><td><b>${r.c}반</b></td><td><b>${r.total}</b></td><td class="boy">${r.m}</td><td class="girl">${r.f}</td><td>${r.noted}</td><td>${r.tr}</td><td>${r.avg?r.avg.toFixed(2):'-'}</td>${r.prev.map(v=>`<td style="color:var(--sub)">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  <tbody>${st.rows.map(r=>`<tr><td><b>${r.c}반</b></td><td><b>${r.total}</b></td><td class="boy">${r.m}</td><td class="girl">${r.f}</td><td>${r.noted}</td><td>${r.tr}</td><td>${r.avg?r.avg.toFixed(2):'-'}</td>${r.prev.map(v=>`<td style="${v===1?'background:var(--warnSoft);color:#7a4306;font-weight:800':v===0?'color:#c3c8d1':'color:var(--sub)'}" ${v===1?'title="이 반 출신이 혼자예요"':''}>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 /* ---- ③ 자동 배정 ---- */
 function autoHTML(){
   const A=active(); const noG=A.filter(s=>!s.gender).length, noS=A.filter(s=>!s.score).length; const locked=A.filter(s=>s.locked&&s.new_cls).length;
   const assigned=A.filter(s=>s.new_cls).length;
-  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['sped','특수교육대상 나누기','특이사항에 \'특수교육대상\'이 있는 학생은 반드시 서로 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev',`${cfg().prevGrade}학년 반 고르게 섞기`,'지금 같은 반 친구들이 한 반에 몰리지 않게']];
+  const crit=[['gender','남녀 비율','반마다 남학생·여학생 수를 비슷하게'],['noted','비고(특이사항) 학생 수','★·특이사항이 있는 학생을 고르게, ★★는 더 신경 써서'],['score','종합 평가 평균','반별 평가 평균 점수를 비슷하게'],['dup','같은 이름(성 제외) 나누기','김수진·박수진처럼 이름이 같은 학생은 다른 반으로'],['conflict','분리 학생 나누기','② 분리 학생에 지정된 짝은 반드시 다른 반으로'],['sped','특수교육대상 나누기','특이사항에 \'특수교육대상\'이 있는 학생은 반드시 서로 다른 반으로'],['together','같은 반 묶음 (쌍둥이 등)','② 에서 묶은 학생은 반드시 같은 반으로'],['transfer','전학 예정 학생','전학 예정 학생이 한 반에 몰리지 않게'],['prev',`${cfg().prevGrade}학년 반 고르게 섞기`,'같은 반 친구들이 한 반에 몰리지 않게, 혼자만 가는 학생은 없게']];
   const r=UI.auto;
   return `<div class="card">
     <h2>자동 배정</h2>
@@ -722,14 +728,15 @@ function classHTML(){
     ...P.dup.map(x=>`<div class="issue warn"><b>같은 이름 '${esc(x.g)}'</b> ${x.cls}반에 ${x.list.map(s=>'<b>'+esc(s.name)+'</b>').join(', ')} ${x.list.map(s=>`<button class="btn sm" data-swapfor="${s.id}">${esc(s.name)} 교환</button>`).join('')}</div>`)
   ];
   if(!issues.length && active().some(s=>s.new_cls)) issues.push(`<div class="issue ok">✓ 분리·묶음·특수교육대상·같은 이름 문제 없음</div>`);
-  const head=`<div class="toolbar"><div class="pill"><button data-cview="board" class="${UI.cview==='board'?'on':''}">전체 보드</button>${C.map(c=>`<button data-cview="${c}" class="${UI.cview===c?'on':''}">${c}반</button>`).join('')}<button data-cview="dup" class="${UI.cview==='dup'?'on':''}">동명이인 확인</button></div>
+  const head=`<div class="toolbar"><div class="pill"><button data-cview="board" class="${UI.cview==='board'?'on':''}">전체 보드</button>${C.map(c=>`<button data-cview="${c}" class="${UI.cview===c?'on':''}">${c}반</button>`).join('')}<button data-cview="prev" class="${UI.cview==='prev'?'on':''}">이전 반 분포</button><button data-cview="dup" class="${UI.cview==='dup'?'on':''}">동명이인 확인</button></div>
     <span class="help" style="margin:0">학생을 끌어서 다른 반에 놓으면 옮겨지고, 클릭하면 이동·교환 추천이 나옵니다.</span></div>`;
   if(UI.cview==='dup') return head+dupHTML();
+  if(UI.cview==='prev') return head+prevDistHTML();
   if(UI.cview!=='board') return head+`<div class="issues">${issues.join('')}</div>`+classDetailHTML(UI.cview, dupIds, confSet);
   const col=(letter,list,title)=>{ const st=letter?classStats(letter):null; const L=letter?sortForClass(list):list;
     const tg=letter?tagCounts(st.list):[];
     return `<div class="col" data-col="${letter||''}"><div class="col-h ${letter?'click':''}" ${letter?`data-detail="${letter}" title="눌러서 특이사항까지 자세히 보기"`:''}>${letter?'<span class="more">상세 ›</span>':''}<div class="t">${title}</div>
-      ${st?`<div class="m"><span><b>${st.total}</b>명</span><span class="boy">남 <b class="boy">${st.m}</b></span><span class="girl">여 <b class="girl">${st.f}</b></span><span>비고 <b>${st.noted}</b></span>${st.tr?`<span>전학 <b>${st.tr}</b></span>`:''}<span>평균 <b>${st.avg?st.avg.toFixed(1):'-'}</b></span></div>`:`<div class="m"><span><b>${L.length}</b>명</span></div>`}${tg.length?`<div class="tags">${tg.slice(0,6).map(([k,v])=>`<span class="tg">${esc(k)} ${v}</span>`).join('')}</div>`:''}</div>
+      ${st?`<div class="m"><span><b>${st.total}</b>명</span><span class="boy">남 <b class="boy">${st.m}</b></span><span class="girl">여 <b class="girl">${st.f}</b></span><span>비고 <b>${st.noted}</b></span>${st.tr?`<span>전학 <b>${st.tr}</b></span>`:''}<span>평균 <b>${st.avg?st.avg.toFixed(1):'-'}</b></span>${aloneStudents(letter).length?`<span style="color:#b45309" title="같은 반 출신 친구 없이 혼자 온 학생">혼자 <b style="color:#b45309">${aloneStudents(letter).length}</b></span>`:''}</div>`:`<div class="m"><span><b>${L.length}</b>명</span></div>`}${tg.length?`<div class="tags">${tg.slice(0,6).map(([k,v])=>`<span class="tg">${esc(k)} ${v}</span>`).join('')}</div>`:''}</div>
       <div class="col-b">${L.map((s,k)=>stChip(s,letter?k+1:'',dupIds,confSet)).join('')}</div></div>`; };
   return head+`<div class="issues">${issues.join('')}</div><div class="board">${unas.length?col('',unas,'미배정'):''}${C.map(c=>col(c,classStats(c).list,`${cfg().grade}학년 ${c}반`)).join('')}</div>`;
 }
@@ -762,6 +769,10 @@ function detailPanelHTML(c){
     <div class="ph"><button class="btn" data-detail="${C[(k-1+C.length)%C.length]}" title="이전 반">‹</button><h2>${cfg().grade}학년 ${c}반 상세</h2><button class="btn" data-detail="${C[(k+1)%C.length]}" title="다음 반">›</button><div class="spacer"></div><button class="btn" data-pclose="1">닫기 ✕</button></div>
     <div class="pb">
       <div class="sumrow"><span class="sum">합계<b>${st.total}</b></span><span class="sum boy">남<b>${st.m}</b></span><span class="sum girl">여<b>${st.f}</b></span><span class="sum">비고 학생<b>${st.noted}</b></span><span class="sum">★★<b>${st.star2}</b></span><span class="sum">전학 예정<b>${st.tr}</b></span><span class="sum">평가 평균<b>${st.avg?st.avg.toFixed(2):'-'}</b></span></div>
+      <div class="card" style="padding:12px 14px"><h3>${cfg().prevGrade}학년 어느 반에서 왔나</h3>
+        <div class="sumrow" style="margin:0">${prevClassList().map(p=>{ const v=prevCounts(c)[p]||0; return `<span class="sum" style="${v===1?'background:var(--warnSoft);border-color:#f3c77a':v===0?'color:#b8bec9':''}">${p}반<b>${v}</b></span>`; }).join('')}</div>
+        ${aloneStudents(c).length?`<p class="help" style="margin:8px 0 0;color:#7a4306">혼자 온 학생: ${aloneStudents(c).map(s=>`<b>${esc(s.name)}</b>(${s.cls}반)`).join(', ')}</p>`:''}
+      </div>
       <div class="card" style="padding:12px 14px"><h3>특이사항 분포 <span style="font-weight:400;color:var(--sub);font-size:12.5px">— 가운데 파란 칸이 이 반, 빨간 칸은 다른 반보다 눈에 띄게 많은 반</span></h3>
         ${tags.length?`<div style="overflow:auto"><table class="dist"><thead><tr><th style="text-align:left">특이사항</th>${C.map(x=>`<th class="${x===c?'cur':''}" style="cursor:pointer" data-detail="${x}">${x}반</th>`).join('')}</tr></thead><tbody>
           ${distRow('비고 학생 수(합계)',notedRow)}
@@ -772,7 +783,7 @@ function detailPanelHTML(c){
           <label style="font-size:13px"><input type="checkbox" data-ponly="1" ${only?'checked':''}> 특이사항 있는 학생만</label></div>
         <table class="ct"><thead><tr><th style="width:40px">번호</th><th>이름</th><th style="width:44px">성별</th><th style="width:62px">${cfg().prevGrade}학년</th><th style="width:44px">평가</th><th>특이사항</th><th style="width:96px"></th></tr></thead><tbody>
         ${rows.map(({x,i})=>{ const tp=togPartners(x.id).map(byId).filter(Boolean); return `<tr class="${noted(x)||x.transfer?'noted':''}" style="${confSet.has(x.id)||dupBad.has(x.id)?'background:var(--badSoft)':''}">
-          <td class="c">${i+1}</td><td class="nm ${gCls(x)}">${esc(x.name)}${x.locked?' 📌':''}</td><td class="c">${x.gender||'?'}</td><td class="c mono">${x.cls}-${x.num}</td><td class="c">${x.score||'-'}</td>
+          <td class="c">${i+1}</td><td class="nm ${gCls(x)}">${esc(x.name)}${x.locked?' 📌':''}${L.filter(o=>o.cls===x.cls).length===1?' <span class="badge b-dup" title="같은 반 출신 친구가 없어요">혼자</span>':''}</td><td class="c">${x.gender||'?'}</td><td class="c mono">${x.cls}-${x.num}</td><td class="c">${x.score||'-'}</td>
           <td>${x.star?`<b style="color:#d97706">${'★'.repeat(x.star)}</b> `:''}${esc(x.note||'')}${x.transfer?' <span class="badge b-tr">전학 예정</span>':''}${confSet.has(x.id)?' <span class="badge b-conf">분리 위반</span>':''}${dupBad.has(x.id)?` <span class="badge b-dupbad">같은 반 동명</span>`:''}${tp.length?` <span class="badge b-tog" title="${esc(tp.map(o=>o.name).join(', '))}">묶음</span>`:''}</td>
           <td style="white-space:nowrap"><button class="btn sm" data-swapfor="${x.id}">이동·교환</button></td></tr>`; }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--sub);padding:18px">해당 학생이 없어요.</td></tr>'}
         </tbody></table>
@@ -790,6 +801,24 @@ function classDetailHTML(c, dupIds, confSet){
       <td>${confSet.has(s.id)?'<span class="badge b-conf">분리 위반</span>':''}${dupSame?`<span class="badge b-dupbad" title="${esc(dl.filter(o=>o.new_cls===c).map(o=>o.name).join(', '))}">같은 반 동명 '${esc(givenName(s.name))}'</span>`:''}</td>
       <td><button class="btn sm" data-swapfor="${s.id}">이동·교환</button></td></tr>`;}).join('')||'<tr><td colspan="8" style="text-align:center;color:var(--sub);padding:20px">배정된 학생이 없어요.</td></tr>'}
     </tbody></table></div>`;
+}
+function prevDistHTML(){
+  const C=classes(), pcs=prevClassList(), pg=cfg().prevGrade, gr=cfg().grade;
+  const M=Object.fromEntries(C.map(c=>[c,prevCounts(c)]));
+  const colTot=pcs.map(p=>C.reduce((a,c)=>a+(M[c][p]||0),0));
+  const alone=C.flatMap(c=>aloneStudents(c).map(s=>({c,s})));
+  const cell=(c,p)=>{ const v=M[c][p]||0; if(v===1){ const st=active().find(s=>s.new_cls===c&&s.cls===p); return `<td class="hi1" title="${esc(st?st.name:'')} 혼자">${v}<div class="who1">${esc(st?st.name:'')}</div></td>`; } return `<td class="${v===0?'z':''}">${v}</td>`; };
+  return `<div class="card"><h2>이전 반 분포 <span style="font-weight:400;color:var(--sub);font-size:13px">— ${gr}학년 새 반마다 ${pg}학년 몇 반 학생이 몇 명 들어갔는지</span></h2>
+    <p class="help">주황색 <b>1</b> 칸은 그 반 출신이 혼자만 간 경우예요. 학기 초에 아는 친구가 없을 수 있으니 확인해 보세요. 반 이름을 누르면 상세 창이 열립니다.</p>
+    <div style="overflow:auto"><table class="dist pdist"><thead><tr><th style="text-align:left">${gr}학년 반 / ${pg}학년 반</th>${pcs.map(p=>`<th>${pg}-${p}</th>`).join('')}<th>합계</th><th>혼자 온 학생</th></tr></thead><tbody>
+      ${C.map(c=>{ const tot=pcs.reduce((a,p)=>a+(M[c][p]||0),0); const al=aloneStudents(c).length; return `<tr><td class="lbl" style="cursor:pointer" data-detail="${c}">${c}반 ›</td>${pcs.map(p=>cell(c,p)).join('')}<td><b>${tot}</b></td><td class="${al?'hi1':'z'}">${al}</td></tr>`; }).join('')}
+      <tr><td class="lbl">합계</td>${colTot.map(v=>`<td><b>${v}</b></td>`).join('')}<td><b>${colTot.reduce((a,b)=>a+b,0)}</b></td><td><b>${alone.length}</b></td></tr>
+    </tbody></table></div></div>
+    <div class="card"><h3>같은 반 출신 친구가 없는 학생 (${alone.length}명)</h3>
+      ${alone.length?`<table class="ct"><thead><tr><th style="width:70px">${gr}학년 반</th><th>이름</th><th style="width:90px">${pg}학년 반번호</th><th>특이사항</th><th style="width:96px"></th></tr></thead><tbody>
+        ${alone.sort((a,b)=>a.c.localeCompare(b.c)||ko(a.s.name,b.s.name)).map(({c,s})=>`<tr><td class="c"><b>${c}반</b></td><td class="nm ${gCls(s)}">${esc(s.name)}</td><td class="c mono">${s.cls}-${s.num}</td><td>${esc(etcText(s))}${s.transfer?' <span class="badge b-tr">전학 예정</span>':''}</td><td style="white-space:nowrap"><button class="btn sm" data-swapfor="${s.id}">이동·교환</button></td></tr>`).join('')}
+      </tbody></table>`:'<p class="help" style="margin:0">✓ 모든 학생이 같은 반 출신 친구가 1명 이상 있어요.</p>'}
+    </div>`;
 }
 function dupHTML(){
   const G=dupGroups();
