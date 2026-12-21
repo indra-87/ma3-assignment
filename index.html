@@ -32,6 +32,8 @@ header.top{position:sticky;top:0;z-index:30;background:var(--pri);color:#fff;box
 .stat.alert{background:#f59e0b;color:#1d2433}
 .spacer{flex:1}
 .who{font-size:13px;opacity:.9;white-space:nowrap}
+.logout{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:600}
+.logout:hover{background:rgba(255,255,255,.22)}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;opacity:.9;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;background:#4ade80}
 .dot.saving{background:#fbbf24}.dot.err{background:#f87171}.dot.local{background:#a5b4fc}
@@ -362,7 +364,7 @@ function render(){
       </div>
       <div class="spacer"></div>
       <span class="sync"><span class="dot" id="syncDot"></span><span id="syncTxt"></span></span>
-      <span class="who">👤 ${esc(WHO)}</span>
+      <span class="who">👤 ${esc(WHO)}</span><button class="logout" data-logout="1" title="로그아웃 (공용 컴퓨터라면 꼭 눌러 주세요)">로그아웃</button>
     </div>
     <nav class="tabs">${tabs.map(([k,v])=>`<button data-tab="${k}" class="${UI.tab===k?'on':''}">${v}</button>`).join('')}</nav>
   </header>
@@ -1221,6 +1223,14 @@ function pickStudent(slot, id){
   const n=$(nxt); if(n) n.focus();
 }
 
+function logout(){
+  localStorage.removeItem('ma3-mode'); localStorage.removeItem('ma3-code');
+  MODE=''; CODE=''; S={rev:0,students:[],conflicts:[],settings:{},log:[]};
+  UI.sel.clear(); UI.auto=null; UI.detail=null; UI.cf={}; UI.tab='roster';
+  closeTags(); $('#modal').innerHTML=''; $('#modal').onclick=null; $('#panel').innerHTML='';
+  render(); window.scrollTo(0,0); toast('로그아웃했어요');
+}
+
 /* ====== 이벤트 ====== */
 document.addEventListener('click', async e=>{
   const t=e.target.closest('button,a,input[type=checkbox],[data-st],[data-detail],[data-pclose]'); if(!t) return;
@@ -1301,7 +1311,7 @@ document.addEventListener('click', async e=>{
   if(t.id==='backup'){ download(`반배정_백업_${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(S,null,1), 'application/json'); return; }
   if(t.id==='csv'){ const rows=[['3학년 반','번호','이름','성별','종합평가','특이사항','전학예정','4학년 반']].concat(active().map(s=>[s.cls,s.num,s.name,s.gender||'',s.score||'',etcText(s),s.transfer?'O':'',s.new_cls||''])); download('반배정_결과.csv','\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv'); return; }
   if(t.id==='chpass'){ const nv=prompt('새 학년 비밀번호 (6자 이상). 바꾸면 다른 선생님들도 새 비밀번호로 다시 들어와야 해요.'); if(!nv) return; if(nv.length<6){ toast('6자 이상으로 정해 주세요.','err'); return; } await write('ma3_set_pass',{p_new:nv}); CODE=nv; localStorage.setItem('ma3-code',nv); toast('비밀번호를 바꿨어요'); return; }
-  if(t.id==='logout'){ localStorage.removeItem('ma3-mode'); localStorage.removeItem('ma3-code'); MODE=''; render(); return; }
+  if(t.id==='logout'||d.logout){ if(!confirm('로그아웃할까요? 다시 들어오려면 학년 비밀번호가 필요해요.')) return; logout(); return; }
   if(t.id==='pasteGo'){ const rows=$('#paste').value.split(/\r?\n/).map(l=>l.split('\t')); importRows(parseRows(rows)); return; }
 });
 document.addEventListener('change', async e=>{
