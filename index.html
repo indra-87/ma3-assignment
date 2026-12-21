@@ -860,7 +860,7 @@ function formData(letter){
   const n=Math.max(FORM_ROWS, L.length); const rows=[];
   for(let i=0;i<n;i++){ const x=L[i]; rows.push(x ? [String(i+1), x.name, x.gender||'?', prevNo(x), formVal(x,'etc',i)] : [String(i+1),'','','','']); }
   const trs=[]; if(st.trM) trs.push(`남 ${st.trM}명`); if(st.trF) trs.push(`여 ${st.trF}명`);
-  const note = trs.length ? trs.join(', ')+' 전학 예정' : '';
+  const note = summaryNote(st.list);
   const wc=c.writerOf[letter];
   return {rows, enroll:[String(st.m),String(st.f),String(st.total),note], L, st, writer:{cls:wc, name:c.teachers[wc]||''}, over:L.length>FORM_ROWS};
 }
